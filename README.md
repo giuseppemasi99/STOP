@@ -21,6 +21,39 @@ cd ..
 ./build/STOP --method STOP --model_name Yolo --n_machines 3 --max_demands_per_round 1000 --seed 0 --C_avg 0.001 --R_avg 2 --V 500
 ```
 
+### Simulating measured execution
+
+From the repository root, run a measured simulation with
+
+```bash
+./build/STOP --method STOP --model_name Yolo --n_machines 3 --max_demands_per_round 100 --seed 17 --C_avg 0.001 --R_avg 2 --V 250 --demands_json json_demands/energy/yolo/demands.json --execution gross
+```
+
+For Whisper, use `--model_name Whisper` and `json_demands/energy/whisper/demands.json`.
+The default `--execution auto` selects gross energy when the dataset contains energy
+records. Synthetic and original datasets use the analytical model. Explicit
+`gross` and `incremental` modes require complete per-model energy and latency.
+Use `--execution analytical` to run a comparison with the same sampled demands.
+
+The scheduler estimates costs from GFLOPs and simulated machine parameters.
+After assignment, each machine replays the same RTX 3080 benchmark profile,
+without hardware-specific rescaling. This is a reference-machine experiment.
+The Li2024 solver's internal multiplier estimates remain analytical.
+Each round logs the assigned sum of GPU and CPU package joules in `energy_j_k`
+and serial processing seconds from the original `inference_time_ms` in
+`inference_s_k`. Incremental mode uses the idle-adjusted component sum.
+Carbon in grams equals joules times PUE times carbon intensity divided by
+3,600,000. Response time adds transfer, propagation and queued work to service
+time. For a one-second slot, the backlog carries remaining service time forward
+in equivalent GFLOPs at each machine's capacity. STOP updates its carbon and
+delay queues from the logged observations. Measured runs use separate
+`execution=gross` and `execution=incremental` result directories.
+
+STOP reads the current round's bandwidth from `residuals.json` in the working or
+parent directory. Override with `--residuals_json PATH`. Entries are assigned
+in alphabetical order and converted from Gbit/s to bytes/s. Machines beyond
+the trace width keep the default bandwidth. Each round logs the actual `B_k`.
+
 ### Sampling demands from JSON
 
 Pass `--demands_json /path/to/demands.json` together with `--model_name Yolo`,

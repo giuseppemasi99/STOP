@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "third_party/json.hpp" 
+#include <nlohmann/json.hpp>
 using json = nlohmann::json;
 
 // ---------------------------------------------------------------------------

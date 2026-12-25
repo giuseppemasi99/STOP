@@ -47,9 +47,22 @@ int main(int argc, char* argv[]) {
         throw runtime_error("Unknown model: " + model_name);
     }
 
+    string execution = parser.get("execution", "auto");
     unique_ptr<DemandDataset> demand_dataset;
     if (!demands_json.empty()) {
-        demand_dataset = make_unique<DemandDataset>(demands_json, model_name);
+        demand_dataset = make_unique<DemandDataset>(demands_json, model_name, execution);
+        execution = demand_dataset->execution_mode();
+    } else if (execution == "auto" || execution == "analytical") {
+        execution = "analytical";
+    } else {
+        throw invalid_argument("Measured execution requires --demands_json");
+    }
+    const bool measured = execution != "analytical";
+    const bool stop = method.find("STOP") != string::npos;
+    string residuals = parser.get("residuals_json", filesystem::exists("residuals.json")
+                                  ? "residuals.json" : "../residuals.json");
+    if (stop && (C_avg <= 0 || R_avg <= 0)) {
+        throw invalid_argument("STOP requires positive C_avg and R_avg");
     }
     if (n_machines <= 0 || min_demands_per_round < 0 || max_demands_per_round <= min_demands_per_round)
         throw invalid_argument("Require n_machines > 0 and 0 <= min_demands_per_round < max_demands_per_round");
@@ -142,6 +155,8 @@ int main(int argc, char* argv[]) {
         for (auto& score : delta_j) score = model->scale_performance(score);
 
     unordered_map<string, nlohmann::json> params;
+    params["execution"] = execution;
+    if (stop) params["residuals_json"] = residuals;
     params["seed"] = seed;
     params["method"] = method;
     params["model_name"] = model_name;
@@ -170,6 +185,7 @@ int main(int argc, char* argv[]) {
     oss << "results/" << model_name << "/" << method;
     if (method != "Random" && method != "RoundRobin" && method != "Li2024-AllDemandsExecuted")
         oss << "-V=" << V;
+    if (measured) oss << "/execution=" << execution;
     oss << "/n_m=" << n_machines << "-max_d=" << max_demands_per_round;
     if (method != "Random" && method != "RoundRobin")
         oss << "/C_avg=" << setprecision(8) << C_avg << "-R_avg=" << setprecision(8) << R_avg;
@@ -215,6 +231,14 @@ int main(int argc, char* argv[]) {
             omega = model->get_omega(sizes);
         }
 
+        if (stop) {
+            // Trace values are Gbit/s. Additional machines keep the configured default.
+            auto links = query_residuals(residuals, t, n_machines);
+            for (size_t k = 0; k < links.size(); ++k) {
+                if (links[k].residual_gbps <= 0) throw runtime_error("Nonpositive residual bandwidth");
+                B_k[k] = links[k].residual_gbps * 1e9 / 8.0;
+            }
+        }
         if (method == "Random")
             tie(x, gamma_k, elapsed_time) = getRandomSolution(n_machines, n_demands, n_models, rng_random);
         else if (method == "RoundRobin")
@@ -259,6 +283,7 @@ int main(int argc, char* argv[]) {
             }
             x_at_sigma[m] = sum;
         }
+        vector<double> energy_j(n_machines), inference_s(n_machines);
         vector<int> throughput(n_models, 0);
         vector<double> score_sums(n_models, 0.0);
         for (int m = 0; m < n_machines; ++m) {
@@ -266,6 +291,11 @@ int main(int argc, char* argv[]) {
                 for (int mod = 0; mod < n_models; ++mod) {
                     int assigned = x[m][d][mod];
                     if (assigned == 0) continue;
+                    if (measured) {
+                        const auto& cost = demands[d].execution[mod];
+                        energy_j[m] += assigned * cost.joules;
+                        inference_s[m] += assigned * cost.seconds;
+                    }
                     double score = demand_dataset ? demands[d].performance[mod] : delta_j_original[mod];
                     throughput[mod] += assigned;
                     score_sums[mod] += assigned * score;
@@ -276,17 +306,26 @@ int main(int argc, char* argv[]) {
         double x_at_delta = feedback.deficit;
         double performance = feedback.overall;
 
-        vector<double> emission_k = c_k(CI_k, PUE_k, e_k, x_at_omega);  // gCO2
-        vector<double> response_time_k = R_k(x_at_sigma, B_k, epsilon_k, D_k, const_k, gamma_k, x_at_omega, FLOPS_k, Q_k);  // s
-
-        if (method.find("STOP") != string::npos) {
-            // read B_k's 
-            B_k = query_residuals("../residuals.json", t, n_machines);
-            Z_k = update_Z_Perc(Z_k, CI_k, PUE_k, e_k, x_at_omega, C_avg);
-            W_k = update_W_Perc(W_k, x_at_sigma, B_k, epsilon_k, D_k, const_k, gamma_k, x_at_omega, FLOPS_k, Q_k, R_avg);
+        // Preserve the optimizer's GFLOP queue units. In replay, one second
+        // of measured serial service consumes one second of machine capacity.
+        auto workload = x_at_omega;
+        vector<double> emission_k(n_machines);
+        if (measured) {
+            for (int k = 0; k < n_machines; ++k) {
+                workload[k] = inference_s[k] * FLOPS_k[k];
+                emission_k[k] = energy_j[k] * CI_k[k] * PUE_k[k] / 3.6e6;
+            }
+        } else {
+            emission_k = c_k(CI_k, PUE_k, e_k, x_at_omega);
+        }
+        auto response_time_k = R_k(x_at_sigma, B_k, epsilon_k, D_k, const_k,
+                                   gamma_k, workload, FLOPS_k, Q_k);
+        if (stop) {
+            Z_k = update_constraint(Z_k, emission_k, C_avg);
+            W_k = update_constraint(W_k, response_time_k, R_avg);
             Y = update_Y_Perc(Y, x_at_delta, n_demands, accuracy_normalization);
         }
-        Q_k = update_Q(Q_k, FLOPS_k, x_at_omega);
+        Q_k = update_Q(Q_k, FLOPS_k, workload);
 
         unordered_map<string, nlohmann::json> round_result = {
             {"t", t},
@@ -305,6 +344,11 @@ int main(int argc, char* argv[]) {
             {"status", model_status_string}
 
         };
+        if (measured) {
+            round_result["energy_j_k"] = energy_j;
+            round_result["inference_s_k"] = inference_s;
+        }
+        round_result["B_k"] = B_k;
         logger.save_dict(round_result, "t=" + to_string(t) + ".json");
 
     }

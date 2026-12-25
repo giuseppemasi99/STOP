@@ -11,15 +11,22 @@
 
 // Size is pixels for YOLO and rounded-up seconds for Whisper.
 // Costs follow the selected model family's get_omega ordering.
+struct ExecutionCost {
+    double joules;
+    double seconds;
+};
+
 struct Demand {
     int size;
     double input_bytes;
     std::vector<double> gflops;
+    std::vector<ExecutionCost> execution;
     std::vector<double> performance; // Realized scores on a 0..100 scale.
 };
 
 class DemandDataset {
     std::vector<Demand> demands_;
+    std::string mode_;
 
     static double positive_number(const nlohmann::json& value) {
         if (!value.is_number())
@@ -51,7 +58,10 @@ class DemandDataset {
     }
 
 public:
-    explicit DemandDataset(const std::string& path, const std::string& model_name = "Yolo") {
+    explicit DemandDataset(const std::string& path, const std::string& model_name = "Yolo",
+                           std::string mode = "auto") : mode_(mode) {
+        if (mode != "auto" && mode != "analytical" && mode != "gross" && mode != "incremental")
+            throw std::invalid_argument("Unknown execution mode: " + mode);
         std::vector<std::string> model_names;
         if (model_name == "Yolo") model_names = {"nano", "medium", "large"};
         else if (model_name == "Whisper") model_names = {"tiny", "small", "medium", "large"};
@@ -69,6 +79,16 @@ public:
         if (!records.is_array() || records.empty())
             throw std::runtime_error("Demands JSON must be a non-empty array: " + path);
 
+        // Detect enriched files across all selected models. Partial coverage is an error.
+        if (mode_ == "auto") {
+            mode_ = "analytical";
+            for (const auto& record : records) {
+                for (const auto& name : model_names)
+                    if (record.contains("models") && record.at("models").contains(name) &&
+                        record.at("models").at(name).contains("energy")) mode_ = "gross";
+                if (mode_ == "gross") break;
+            }
+        }
         for (std::size_t i = 0; i < records.size(); ++i) {
             try {
                 const auto& record = records.at(i);
@@ -88,10 +108,17 @@ public:
                         throw std::runtime_error("duration_seconds exceeds the supported size range");
                 }
                 Demand demand{static_cast<int>(size),
-                              positive_number(record.at("input_bytes")), {}, {}};
+                              positive_number(record.at("input_bytes")), {}, {}, {}};
                 for (const auto& name : model_names) {
                     const auto& result = record.at("models").at(name);
                     demand.gflops.push_back(positive_number(result.at("gflops")));
+                    if (mode_ != "analytical") {
+                        const auto& energy = result.at("energy");
+                        const auto& selected = mode_ == "incremental" ? energy.at("incremental") : energy;
+                        demand.execution.push_back({
+                            positive_number(selected.at("measured_components_sum_j")),
+                            positive_number(result.at("inference_time_ms")) / 1000.0});
+                    }
                     demand.performance.push_back(realized_performance(record, result));
                 }
                 demands_.push_back(std::move(demand));
@@ -101,6 +128,8 @@ public:
             }
         }
     }
+
+    const std::string& execution_mode() const { return mode_; }
 
     // Each draw is independent: records can recur within and across timesteps.
     std::vector<Demand> sample(int count, std::mt19937& rng) const {

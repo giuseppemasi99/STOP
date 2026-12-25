@@ -69,6 +69,26 @@ int main() {
             catch (const exception&) { return; }
             throw runtime_error("invalid input accepted");
         };
+        require(dataset.execution_mode() == "analytical", "legacy dataset fallback");
+        json enriched = first;
+        for (auto& result : enriched["models"]) {
+            result["inference_time_ms"] = 125;
+            result["energy"] = {{"measured_components_sum_j", 5},
+                                {"incremental", {{"measured_components_sum_j", 2}}}};
+        }
+        enriched["models"]["medium"]["energy"]["measured_components_sum_j"] = 7;
+        fixture.write(json::array({enriched}));
+        DemandDataset gross(fixture.path.string());
+        auto sample = gross.sample(1, rng).front();
+        require(gross.execution_mode() == "gross" && sample.execution[1].joules == 7 &&
+                sample.execution[0].seconds == 0.125, "measured units and model ordering");
+        DemandDataset net(fixture.path.string(), "Yolo", "incremental");
+        require(net.sample(1, rng).front().execution[1].joules == 2, "idle-adjusted cost");
+        DemandDataset analytical(fixture.path.string(), "Yolo", "analytical");
+        require(analytical.sample(1, rng).front().execution.empty(), "analytical override");
+        rejects(json::array({first, enriched}));
+        enriched["models"]["large"]["inference_time_ms"] = -1;
+        rejects(json::array({enriched}));
         rejects(json::array());
         rejects(json::object());
         for (const string key : {"width", "height", "input_bytes", "models"}) {
