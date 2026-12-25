@@ -313,3 +313,54 @@ Use `PYTHON=/path/to/python` for a shared environment, or set
 contain their exporter dependencies. The runner checks these before starting
 and stops if either exporter fails. `./run_benchmarks.sh --help` lists path,
 device, and training options. Relative paths are resolved from the repository.
+
+### Per-demand energy replay
+
+Run from the repository root in the benchmark environment with `nvidia-ml-py` installed.
+The replay uses the saved YOLO checkpoints, validation images (or `data.zip`),
+and the original LibriSpeech audio and Whisper models. It checks the replayed
+label or transcript before each measurement. Training and FLOP profiling are skipped.
+
+```bash
+conda activate stop
+python -m src.measure_energy --check
+python -m src.measure_energy --limit 2 --output-dir /tmp/stop-energy-pilot
+python -m src.measure_energy
+```
+
+The check requires working CUDA and NVML cumulative energy on CUDA device 0,
+plus read access to all detected Linux powercap RAPL energy counters. Ask the
+server administrator for read access to the individual `energy_uj` files.
+Run the benchmark as your normal user on an otherwise idle machine.
+Use `--task yolo` or `--task whisper` to run a single workload.
+
+The full run writes `json_demands/energy/{yolo,whisper}/demands.json` alongside
+a sensor and source manifest in `measurement.json`. The original files stay intact.
+Repeat the same command to resume from `progress.jsonl`. Use a fresh output directory
+for a new experiment. Keep the datasets, checkpoints and software environment
+unchanged when resuming.
+
+Each `models.<size>.energy` includes the following fields.
+
+- `gpu_j` is the [NVML cumulative energy](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html) difference in joules per inference.
+- `rapl_j` maps each [Linux powercap](https://docs.kernel.org/power/powercap/powercap.html) zone ID and name to joules per inference. A CPU package includes its core subzone. Adding them double counts energy.
+- `cpu_package_j`, `cpu_cores_j` and `ram_j` sum the package, core and DRAM readings respectively across sockets. Missing domains are `null`.
+- `measured_components_sum_j` adds GPU, CPU package and available DRAM energy. Core energy is used only if no package reading exists. This partial sum assumes the DRAM counter measures memory separately.
+- `server_j` is reserved for a whole-server meter and remains `null` with the current sensors.
+- `repetitions` and `window_s` describe the measured burst. After one untimed check, the same input runs synchronously at least three times and for at least one second (adjust with `--seconds`). Each counter difference is divided by the actual repetition count.
+
+The existing joule fields report gross device energy. After the first warmup
+for each loaded model, the script waits five seconds and samples idle power
+for ten seconds (adjust with `--idle-seconds`). The `idle` object records
+`gpu_w`, each zone in `rapl_w`, and the actual idle `window_s`.
+The `incremental` object repeats the joule fields after subtracting each
+component's idle watts times the inference burst's `window_s / repetitions`.
+Negative estimates are retained to expose baseline drift and measurement noise.
+Resuming recalibrates each reloaded model and preserves completed records.
+Use a fresh output directory for runs made before idle calibration was added.
+
+Other activity can affect both measurements. They do not measure
+whole-server wall energy. Memory is reported separately only when a dedicated zone
+exists. Use a metered power feed or supported management controller to measure
+the whole machine. For a pilot, compare repeated runs with longer windows to
+check stability before launching a full replay.

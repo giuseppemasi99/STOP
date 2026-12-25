@@ -17,3 +17,5 @@ _INFOCOM26__STOP.pdf
 /json_demands/yolo/predictions/
 /json_demands/whisper/predictions/
 /out.txt
+/json_demands/energy/*/progress.jsonl
+__pycache__/
