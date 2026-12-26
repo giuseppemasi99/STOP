@@ -87,7 +87,7 @@ def counter_window(work, synchronize, gpu_mj, zones):
         delta = after[name] - before[name]
         if delta < 0:
             delta += limit  # At most one wrap per short burst.
-        if delta <= 0:
+        if delta < 0 or (delta == 0 and not name.endswith(("/uncore", "/psys"))):
             raise RuntimeError(f"Stalled or invalid RAPL counter: {name}")
         components[name] = delta / 1e6
     return count, elapsed, gpu_delta / 1000, components

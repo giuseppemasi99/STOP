@@ -25,6 +25,26 @@ class EnergyTests(unittest.TestCase):
         self.assertEqual(query.call_count, 3)
         self.assertEqual(sync.call_count, 4)
 
+    def test_unchanged_auxiliary_counters(self):
+        zones = {}
+        for domain in ("package-0", "core", "uncore", "psys"):
+            path = Mock()
+            path.read_text.side_effect = ["0", "3000000" if domain in ("package-0", "core") else "0"]
+            zones["zone/" + domain] = (path, 10000000)
+        with patch.object(energy.time, "perf_counter", side_effect=[0, 1, 1]):
+            result = energy.measure(Mock(), Mock(), Mock(side_effect=[0, 6000]), zones, 1)
+        self.assertEqual(result["rapl_j"]["zone/uncore"], 0)
+        self.assertEqual(result["rapl_j"]["zone/psys"], 0)
+        self.assertEqual(result["measured_components_sum_j"], 3)
+        self.assertIsNone(result["server_j"])
+
+    def test_stalled_cpu_package_still_fails(self):
+        path = Mock()
+        path.read_text.return_value = "123"
+        with self.assertRaisesRegex(RuntimeError, "package-0"):
+            energy.counter_window(Mock(), Mock(), Mock(side_effect=[0, 500]),
+                                  {"intel-rapl:0/package-0": (path, 10000000)})
+
     def test_idle_and_incremental(self):
         path = Mock()
         path.read_text.side_effect = ["0", "8000000", "8000000", "11000000"]
