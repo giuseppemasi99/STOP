@@ -1,0 +1,13 @@
+torch==2.14.0
+torchvision==0.29.0
+ultralytics==8.4.153
+ultralytics-thop==2.1.6
+transformers==4.53.2
+datasets==4.0.0
+jiwer==4.0.0
+soundfile==0.13.1
+nvidia-ml-py==13.610.43
+numpy==2.2.6
+Pillow==11.2.1
+tqdm==4.67.1
+accelerate==1.9.0

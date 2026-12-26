@@ -19,3 +19,6 @@ _INFOCOM26__STOP.pdf
 /out.txt
 /json_demands/energy/*/progress.jsonl
 __pycache__/
+
+!/run_profile.sh
+/json_demands/hardware/*/*/progress.jsonl

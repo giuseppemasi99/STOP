@@ -433,3 +433,37 @@ whole-server wall energy. Memory is reported separately only when a dedicated zo
 exists. Use a metered power feed or supported management controller to measure
 the whole machine. For a pilot, compare repeated runs with longer windows to
 check stability before launching a full replay.
+
+### Collecting another hardware profile
+
+Use the portable folder containing the two original demands files under
+`json_demands`, the original validation images at their relative paths,
+LibriSpeech FLAC inputs under `audio/`, and model weights under `weights/`.
+The three YOLO checkpoints are named nano.pt, medium.pt and large.pt.
+Whisper uses local tiny, small, medium and large snapshot directories.
+The portable copy includes `src/measure_energy.py`, both save_json.py modules,
+`run_profile.sh`, `requirements-profile.txt` and SHA256SUMS.
+
+On each host with Python 3.12 and venv, from the portable folder run
+
+```bash
+bash run_profile.sh setup
+bash run_profile.sh pilot
+bash run_profile.sh full
+```
+
+Setup checks file integrity, installs dependencies and checks sensors. Use
+`bash run_profile.sh check` to repeat the sensor check. Request read access to
+the RAPL energy files if needed. Keep machines plugged in, with stable power
+settings and no competing workloads. The pilot measures two inputs per task.
+Full runs resume in `json_demands/hardware/<GPU UUID>/<task>/`.
+Copy back the demands.json and measurement.json pairs with the UUID directory.
+Keep the progress.jsonl files on each host for recovery.
+
+Local profiling times a synchronized inference and records local predictions
+before the energy burst. GFLOPs are reused for identical architecture and
+decoding, with a fresh Whisper profile for changed transcriptions.
+Match by image path or demand_id across profiles. Verify identical sensor
+coverage before comparing component sums. A separate DRAM zone, when present,
+adds energy to the sum. For the RTX 3080 baseline use GPU plus CPU package
+consistently across hosts. A single STOP run currently accepts one profile.

@@ -139,27 +139,49 @@ def image_path(row, archive, temp):
     return str(path)
 
 
-def yolo_queries(rows, size):
+def timed_prediction(query):
+    import torch
+
+    torch.cuda.synchronize()
+    start = time.perf_counter()
+    result = query()
+    torch.cuda.synchronize()
+    return result, (time.perf_counter() - start) * 1000
+
+
+def yolo_queries(rows, size, local=False):
     from ultralytics import YOLO
 
-    info = rows[0]["models"][size]
-    model = YOLO(info["checkpoint"])
+    info = next(row["models"][size].copy() for row in rows if "energy" not in row["models"][size])
+    checkpoint = f"weights/{size}.pt" if local else info["checkpoint"]
+    model = YOLO(checkpoint)
+    warmed = False
     with TemporaryDirectory() as temp:
         archive = ZipFile("data.zip") if Path("data.zip").exists() else None
         try:
             for index, row in enumerate(rows):
                 record = row["models"][size]
-                if record["checkpoint"] != info["checkpoint"] or record["input_shape"] != info["input_shape"]:
-                    raise ValueError("Mixed YOLO checkpoints or input shapes")
                 if "energy" in record:
                     continue
+                if record["checkpoint"] != info["checkpoint"] or record["input_shape"] != info["input_shape"]:
+                    raise ValueError("Mixed YOLO checkpoints or input shapes")
                 path = image_path(row, archive, temp)
 
                 def predict(path=path):
                     return model.predict(source=path, imgsz=info["input_shape"][-1],
                                          device=0, verbose=False, augment=False)[0]
 
-                result = predict()
+                if local:
+                    if not warmed:
+                        predict()
+                        warmed = True
+                    result, ms = timed_prediction(predict)
+                    label = result.names[int(result.probs.top1)]
+                    record.update(predicted_label=label, correct=label == row["ground_truth_label"],
+                                  confidence=float(result.probs.top1conf), inference_time_ms=ms,
+                                  checkpoint=checkpoint, device=str(model.predictor.device))
+                else:
+                    result = predict()
                 if model.predictor.device.type != "cuda" or result.names[int(result.probs.top1)] != record["predicted_label"]:
                     raise RuntimeError(f"YOLO device or prediction mismatch at {row['image']}")
                 yield index, predict
@@ -168,17 +190,19 @@ def yolo_queries(rows, size):
                 archive.close()
 
 
-def whisper_queries(rows, size):
+def whisper_queries(rows, size, local=False):
     from datasets import Audio, load_dataset
 
     config = rows[0]["benchmark_config"]
-    dataset = load_dataset(config["dataset"], config["dataset_config"], split=config["split"])
-    dataset = dataset.cast_column("audio", Audio(decode=False))
+    dataset = None if local else load_dataset(config["dataset"], config["dataset_config"], split=config["split"])
+    if not local:
+        dataset = dataset.cast_column("audio", Audio(decode=False))
     model = rows[0]["models"][size]["model"]
     device, dtype, _ = whisper.select_device("cuda")
     if str(dtype) != config["dtype"]:
         raise ValueError("Whisper dtype mismatch")
-    asr = whisper.create_asr_pipeline(model, device, dtype)
+    asr = whisper.create_asr_pipeline(f"weights/{size}" if local else model, device, dtype)
+    warmed = False
     asr.model.eval()
     options = {"do_sample": False, "num_beams": 1, "temperature": 0.0}
     if not model.endswith(".en"):
@@ -187,7 +211,8 @@ def whisper_queries(rows, size):
         record = row["models"][size]
         if "energy" in record:
             continue
-        waveform, rate, meta = whisper.extract_audio(dataset[row["dataset_index"]])
+        example = {"audio": {"path": str(Path("audio") / row["audio"])}} if local else dataset[row["dataset_index"]]
+        waveform, rate, meta = whisper.extract_audio(example)
         if (meta["audio_sha256"] != row["audio_sha256"] or record["model"] != model
                 or config != row["benchmark_config"]):
             raise ValueError(f"Whisper input or configuration changed at {row['demand_id']}")
@@ -195,7 +220,25 @@ def whisper_queries(rows, size):
         def predict(audio={"array": waveform, "sampling_rate": rate}, duration=meta["duration_seconds"]):
             return whisper.transcribe_audio(asr, audio, duration, options)[0]["text"].strip()
 
-        if predict() != record["predicted_transcript"]:
+        if local:
+            from jiwer import wer
+            if not warmed:
+                predict()
+                warmed = True
+            text, ms = timed_prediction(predict)
+            normalized = whisper.normalize_text(asr.tokenizer, text)
+            metrics = whisper.outcome_metrics(record["normalized_reference"], normalized,
+                                              config["performance_metric"], wer)
+            if text != record["predicted_transcript"]:
+                # Different decoding lengths can change the operation count.
+                profiled, _, _, cost = whisper.benchmark_query(
+                    asr, {"array": waveform, "sampling_rate": rate}, meta["duration_seconds"], options, "cuda")
+                if profiled["text"].strip() != text:
+                    raise RuntimeError("Whisper output changed between measurements")
+                record["gflops"] = cost
+            record.update(predicted_transcript=text, normalized_prediction=normalized,
+                          inference_time_ms=ms, real_time_factor=ms / 1000 / meta["duration_seconds"], **metrics)
+        elif predict() != record["predicted_transcript"]:
             raise RuntimeError(f"Whisper prediction mismatch at {row['demand_id']}")
         yield index, predict
 
@@ -210,6 +253,11 @@ def replay(task, args, settings, meter, calibrate=None):
     raw = source.read_bytes()
     rows = json.loads(raw)[:args.limit]
     config = dict(settings, source_sha256=hashlib.sha256(raw).hexdigest(), rows=len(rows))
+    local = settings.get("local_profile", False)
+    if local and task == "whisper":
+        for row in rows:
+            row["benchmark_config"].update(torch_version=settings["torch"],
+                                           transformers_version=settings["transformers"])
     sizes = yolo.MODEL_NAMES.values() if task == "yolo" else whisper.MODEL_SIZES
     queries = yolo_queries if task == "yolo" else whisper_queries
     manifest = output.with_name("measurement.json")
@@ -228,7 +276,11 @@ def replay(task, args, settings, meter, calibrate=None):
             if not line.endswith(b"\n"):
                 log.truncate(log.tell() - len(line))
                 break
-            index, size, energy = json.loads(line)
+            index, size, entry = json.loads(line)
+            if local:
+                rows[index]["models"][size] = entry
+                continue
+            energy = entry
             if "server_j" not in energy and "rapl_j" in energy:
                 energy.update(component_summary(energy["gpu_j"], energy["rapl_j"]))
             rows[index]["models"][size]["energy"] = energy
@@ -237,13 +289,15 @@ def replay(task, args, settings, meter, calibrate=None):
             if not remaining:
                 continue
             baseline = None
-            for index, query in tqdm(queries(rows, size), total=remaining, desc=f"{task}/{size}"):
+            stream = queries(rows, size, local=True) if local else queries(rows, size)
+            for index, query in tqdm(stream, total=remaining, desc=f"{task}/{size}"):
                 if calibrate and baseline is None:
                     baseline = calibrate()
                     tqdm.write(f"{task}/{size} idle power: {baseline}")
                 energy = meter(query, baseline) if calibrate else meter(query)
                 rows[index]["models"][size]["energy"] = energy
-                log.write((json.dumps([index, size, energy], allow_nan=False) + "\n").encode())
+                entry = rows[index]["models"][size] if local else energy
+                log.write((json.dumps([index, size, entry], allow_nan=False) + "\n").encode())
                 log.flush()
             del query  # Release the previous model before loading the next one.
     if not rows or any("energy" not in row["models"][size] for row in rows for size in sizes):
@@ -254,6 +308,8 @@ def replay(task, args, settings, meter, calibrate=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--local-profile", action="store_true",
+                        help="Measure local latency and predictions using the portable inputs and weights")
     parser.add_argument("--check", action="store_true", help="Probe sensors only")
     parser.add_argument("--task", choices=["yolo", "whisper", "both"], default="both")
     parser.add_argument("--limit", type=int, help="Only measure the first N demands per task")
@@ -275,6 +331,23 @@ def main():
         settings = {"gpu": nv.nvmlDeviceGetName(handle), "uuid": nv.nvmlDeviceGetUUID(handle),
                     "idle_seconds": args.idle_seconds, "settle_seconds": 5,
                     "rapl": list(zones), "minimum_seconds": args.seconds, "minimum_repetitions": 3}
+
+        if args.local_profile:
+            import platform
+            from importlib.metadata import version
+            cpu = next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
+                        if line.startswith("model name")), platform.processor())
+            try:
+                limit = nv.nvmlDeviceGetPowerManagementLimit(handle)
+            except nv.NVMLError_NotSupported:
+                limit = None
+            if not any("/package" in key for key in zones):
+                raise SystemExit("Local profiles require CPU package energy for comparable totals")
+            settings.update(local_profile=True, cpu=cpu, driver=nv.nvmlSystemGetDriverVersion(),
+                            torch=str(torch.__version__), transformers=version("transformers"),
+                            ultralytics=version("ultralytics"), power_limit_mw=limit)
+            if args.output_dir == Path("json_demands/energy"):
+                args.output_dir = Path("json_demands/hardware") / settings["uuid"]
 
         def gpu_mj():
             return nv.nvmlDeviceGetTotalEnergyConsumption(handle)
