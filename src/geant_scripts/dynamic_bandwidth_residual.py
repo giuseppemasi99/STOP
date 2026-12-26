@@ -23,8 +23,9 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
-import re
+import math
+import xml.etree.ElementTree as ET
+from pathlib import Path
 from glob import glob
 from typing import Any, Dict, List, Tuple
 
@@ -137,35 +138,37 @@ def build_capacity_graph(nodes: List[Dict[str, Any]], edges: List[Dict[str, Any]
 # Traffic-matrix parsing
 # ----------------------------
 
-# Matches ints, floats, scientific notation
-_NUM = re.compile(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?")
+def read_rates(path):
+    """Read sparse TOTEM origin/destination rates. The duration is a bin width."""
+    root = ET.parse(path).getroot()
+    unit = root.find("./info/units/unit[@type='bandwidth']")
+    factors = {"bps": 1, "kbps": 1000, "mbps": 1e6, "gbps": 1e9}
+    factor = factors.get(unit.get("value", "").lower()) if unit is not None else None
+    if not factor:
+        raise ValueError(f"Unknown bandwidth unit in {path}")
+    rates = {}
+    for src in root.findall("./IntraTM/src"):
+        for dst in src.findall("dst"):
+            pair = int(src.attrib["id"]), int(dst.attrib["id"])
+            rate = float(dst.text) * factor
+            if pair in rates or rate < 0 or not math.isfinite(rate):
+                raise ValueError(f"Invalid or duplicate rate {pair} in {path}")
+            rates[pair] = rate
+    if not rates:
+        raise ValueError(f"No traffic rates in {path}")
+    return rates
 
 
-def parse_tm_as_last_square_matrix(path: str, n_nodes: int) -> List[List[float]]:
-    """
-    Extract all numeric tokens and take the LAST (n_nodes^2) values as the matrix.
-    Robust to headers containing timestamps and other numbers.
+def distance_km(graph, path):
+    """Sum great-circle distances along the chosen path."""
+    total = 0.0
+    for a, b in zip(path, path[1:]):
+        lat, lon = (math.radians(graph.nodes[a][k]) for k in ("Latitude", "Longitude"))
+        other, east = (math.radians(graph.nodes[b][k]) for k in ("Latitude", "Longitude"))
+        h = math.sin((lat-other)/2)**2 + math.cos(lat)*math.cos(other)*math.sin((lon-east)/2)**2
+        total += 12742 * math.asin(min(1, math.sqrt(h)))
+    return total
 
-    Returns: tm[i][j] for i,j in 0..n_nodes-1
-    """
-    text = open(path, "r", encoding="utf-8", errors="replace").read()
-    tokens = [float(m.group(0)) for m in _NUM.finditer(text)]
-
-    need = n_nodes * n_nodes
-    if len(tokens) < need:
-        raise ValueError(
-            f"TM file {path} contains {len(tokens)} numeric tokens but needs at least {need} "
-            f"for a {n_nodes}x{n_nodes} matrix."
-        )
-
-    vals = tokens[-need:]
-    tm = [vals[i * n_nodes : (i + 1) * n_nodes] for i in range(n_nodes)]
-    return tm
-
-
-# ----------------------------
-# Residual bandwidth computation
-# ----------------------------
 
 def norm_country(s: str) -> str:
     return " ".join(s.strip().lower().split())
@@ -179,73 +182,19 @@ def country_to_node_id(G: nx.Graph) -> Dict[str, int]:
     return m
 
 
-def all_pairs_loads_on_hop_shortest_paths(
-    G: nx.Graph,
-    tm_per_second: List[List[float]],
-    node_order: List[int],
-) -> Dict[Tuple[int, int], float]:
-    """
-    Accumulate per-link loads by routing each OD along a hop-count shortest path.
-    Returns dict keyed by undirected edge (min(u,v), max(u,v)) -> load_bps.
-    """
-    load: Dict[Tuple[int, int], float] = {}
-    n = len(node_order)
-
-    for i in range(n):
-        src = node_order[i]
-        for j in range(n):
-            if i == j:
-                continue
-            dst = node_order[j]
-            d = float(tm_per_second[i][j])
-            if d == 0.0:
-                continue
-
-            path = nx.shortest_path(G, source=src, target=dst)  # hop count
-            for a, b in zip(path, path[1:]):
-                e = (a, b) if a < b else (b, a)
-                load[e] = load.get(e, 0.0) + d
-
-    return load
+def link_loads(rates, routes):
+    # Full duplex: each direction has its own capacity.
+    loads = {}
+    for pair, rate in rates.items():
+        path = routes[pair]
+        for edge in zip(path, path[1:]):
+            loads[edge] = loads.get(edge, 0.0) + rate
+    return loads
 
 
-def residuals_from_loads(G: nx.Graph, load: Dict[Tuple[int, int], float]) -> Dict[Tuple[int, int], float]:
-    """
-    residual_bps(edge) = capacity_bps - load_bps
-    keyed by undirected edge (min(u,v), max(u,v))
-    """
-    resid: Dict[Tuple[int, int], float] = {}
-    for u, v, data in G.edges(data=True):
-        e = (u, v) if u < v else (v, u)
-        cap = float(data["capacity_bps"])
-        ld = float(load.get(e, 0.0))
-        resid[e] = cap - ld
-    return resid
-
-
-def bottleneck_residual_on_hop_shortest_path(
-    G: nx.Graph,
-    resid: Dict[Tuple[int, int], float],
-    src: int,
-    dst: int,
-) -> float:
-    """
-    Compute hop-shortest path in G, then return bottleneck residual along that path.
-    """
-    path = nx.shortest_path(G, source=src, target=dst)
-    if len(path) < 2:
-        return float("inf")
-
-    vals = []
-    for a, b in zip(path, path[1:]):
-        e = (a, b) if a < b else (b, a)
-        vals.append(float(resid[e]))
-
-    return min(vals)
-
-
-def bps_to_gbps(x: float) -> float:
-    return x / 1e9
+def bottleneck_gbps(graph, path, loads):
+    return min(graph[a][b]["capacity_bps"] - loads.get((a, b), 0.0)
+               for a, b in zip(path, path[1:])) / 1e9
 
 
 DEFAULT_TARGETS = [
@@ -266,7 +215,8 @@ def main() -> int:
     ap.add_argument("--n-steps", type=int, default=None, help="Process only first n files after sorting.")
     ap.add_argument("--src-country", default="Switzerland", help="Default: Switzerland")
     ap.add_argument("--dst-countries", nargs="*", default=DEFAULT_TARGETS)
-    ap.add_argument("--out", default="residuals.json", help="JSON output path")
+    ap.add_argument("--mapping", required=True, help="Scenario JSON mapping anonymous IDs to countries")
+    ap.add_argument("--out", default="geant_residuals.json", help="JSON output path")
     ap.add_argument("--indent", type=int, default=2, help="JSON indent level (default 2)")
     args = ap.parse_args()
 
@@ -274,8 +224,6 @@ def main() -> int:
     nodes, edges = parse_gml_nodes_edges(args.topology)
     G = build_capacity_graph(nodes, edges)
 
-    node_ids = sorted(G.nodes())
-    n = len(node_ids)
 
     # Country -> node id mapping
     c2id = country_to_node_id(G)
@@ -298,25 +246,30 @@ def main() -> int:
     if args.n_steps is not None:
         tm_files = tm_files[: args.n_steps]
 
-    # Results: step -> {dst_country: bottleneck_gbps}
-    results: Dict[str, Dict[str, float]] = {}
-
+    scenario = json.loads(Path(args.mapping).read_text())
+    mapping = {int(i): c2id[norm_country(country)] for i, country in scenario["router_countries"].items()}
+    if len(set(mapping.values())) != len(mapping):
+        raise ValueError("Duplicate country in router mapping")
+    routes = {(i, j): nx.shortest_path(G, a, b)
+              for i, a in mapping.items() for j, b in mapping.items()}
+    paths = {country: nx.shortest_path(G, src_id, node) for country, node in dst_list}
+    results = {}
     for step, tm_path in enumerate(tm_files):
-        tm_15min = parse_tm_as_last_square_matrix(tm_path, n_nodes=n)
+        rates = read_rates(tm_path)
+        loads = link_loads(rates, routes)
+        values = {country: bottleneck_gbps(G, path, loads) for country, path in paths.items()}
+        if min(values.values()) <= 0:
+            raise ValueError(f"Route saturated at step {step}: {values}")
+        results[str(step)] = values
 
-        # Convert to per-second
-        tm_per_sec = [[float(x) / 900.0 for x in row] for row in tm_15min]
-
-        # Compute loads and residuals
-        load = all_pairs_loads_on_hop_shortest_paths(G, tm_per_sec, node_order=node_ids)
-        resid = residuals_from_loads(G, load)
-
-        step_dict: Dict[str, float] = {}
-        for dst_country, dst_id in dst_list:
-            bottleneck_bps = bottleneck_residual_on_hop_shortest_path(G, resid, src_id, dst_id)
-            step_dict[dst_country] = bps_to_gbps(bottleneck_bps)
-
-        results[str(step)] = step_dict
+    metadata = {}
+    for country, path in paths.items():
+        metadata[country] = {
+            "path": [G.nodes[node]["Country"] for node in path],
+            "distance_km": round(distance_km(G, path), 3),
+            "ci_g_per_kwh": scenario["ci_g_per_kwh"][country],
+        }
+    Path(args.out).with_suffix(".sites.json").write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n")
 
     # Write JSON
     with open(args.out, "w", encoding="utf-8") as f:

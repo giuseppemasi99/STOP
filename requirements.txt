@@ -12,3 +12,4 @@ ultralytics-thop
 soundfile
 jiwer
 nvidia-ml-py
+networkx

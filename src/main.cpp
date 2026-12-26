@@ -59,8 +59,11 @@ int main(int argc, char* argv[]) {
     }
     const bool measured = execution != "analytical";
     const bool stop = method.find("STOP") != string::npos;
-    string residuals = parser.get("residuals_json", filesystem::exists("residuals.json")
-                                  ? "residuals.json" : "../residuals.json");
+    const string network_dir = filesystem::exists("geant_residuals.json") ? "" : "../";
+    string residuals = parser.get("residuals_json", network_dir + "geant_residuals.json");
+    auto sibling = filesystem::path(residuals).replace_extension(".sites.json");
+    string sites_file = parser.get("sites_json", filesystem::exists(sibling)
+                                   ? sibling.string() : network_dir + "geant_residuals.sites.json");
     if (stop && (C_avg <= 0 || R_avg <= 0)) {
         throw invalid_argument("STOP requires positive C_avg and R_avg");
     }
@@ -89,7 +92,7 @@ int main(int argc, char* argv[]) {
     // Carbon emission model
     // grams of CO2 equivalent per KWh  [Italy 331, France 56, Germany 381, Spain 174]
     vector<int> CI_options = {56, 331, 381, 174}; 
-    vector<int> CI_k(n_machines);
+    vector<double> CI_k(n_machines);
     mt19937 rng_CI(seed);
     uniform_int_distribution<> dist(0, CI_options.size() - 1);
     for (int i = 0; i < n_machines; ++i)
@@ -136,6 +139,18 @@ int main(int argc, char* argv[]) {
     uniform_int_distribution<> dist_const(10, 99);
     for (int i = 0; i < n_machines; ++i)
         const_k[i] = dist_const(rng_const) * 1e-3; // seconds
+    unique_ptr<GeantTrace> network;
+    if (stop) {
+        network = make_unique<GeantTrace>(residuals, sites_file, n_machines, T);
+        B_k = network->bytes_per_second.front();
+        for (int k = 0; k < n_machines; ++k) {
+            const auto& site = network->sites.at(network->countries[k]);
+            CI_k[k] = site.at("ci_g_per_kwh").get<double>();
+            D_k[k] = lround(site.at("distance_km").get<double>());
+            epsilon_k[k] = 1.0 / 200000.0;  // seconds per km in fiber
+            const_k[k] = 0.0;  // No measured fixed processing delay on the route.
+        }
+    }
     vector<double> W_k(n_machines, 0.0);
 
     double Y = 0.0;
@@ -156,7 +171,12 @@ int main(int argc, char* argv[]) {
 
     unordered_map<string, nlohmann::json> params;
     params["execution"] = execution;
-    if (stop) params["residuals_json"] = residuals;
+    if (stop) {
+        params["residuals_json"] = residuals;
+        params["sites_json"] = sites_file;
+        params["country_k"] = network->countries;
+        params["sites"] = network->sites;
+    }
     params["seed"] = seed;
     params["method"] = method;
     params["model_name"] = model_name;
@@ -231,14 +251,7 @@ int main(int argc, char* argv[]) {
             omega = model->get_omega(sizes);
         }
 
-        if (stop) {
-            // Trace values are Gbit/s. Additional machines keep the configured default.
-            auto links = query_residuals(residuals, t, n_machines);
-            for (size_t k = 0; k < links.size(); ++k) {
-                if (links[k].residual_gbps <= 0) throw runtime_error("Nonpositive residual bandwidth");
-                B_k[k] = links[k].residual_gbps * 1e9 / 8.0;
-            }
-        }
+        if (stop) B_k = network->bytes_per_second[t];
         if (method == "Random")
             tie(x, gamma_k, elapsed_time) = getRandomSolution(n_machines, n_demands, n_models, rng_random);
         else if (method == "RoundRobin")

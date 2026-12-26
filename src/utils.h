@@ -5,7 +5,7 @@ using namespace std;
 
 // Carbon emission model
 
-inline vector<double> Z_k_const(const vector<int>& CI_k, const vector<double>& PUE_k, const vector<double>& e_k) {
+inline vector<double> Z_k_const(const vector<double>& CI_k, const vector<double>& PUE_k, const vector<double>& e_k) {
     vector<double> result(CI_k.size());
     for (size_t k = 0; k < CI_k.size(); ++k) {
         result[k] = 1e-3 * CI_k[k] * PUE_k[k] * e_k[k];
@@ -14,7 +14,7 @@ inline vector<double> Z_k_const(const vector<int>& CI_k, const vector<double>& P
 }
 
 inline vector<double> c_k(
-    const vector<int>& CI_k,
+    const vector<double>& CI_k,
     const vector<double>& PUE_k,
     const vector<double>& e_k,
     const vector<double>& x_at_omega) {
@@ -121,7 +121,7 @@ vector<double> alpha(
     const vector<double>& Z_k,
     const vector<double>& W_k,
     const vector<double>& FLOPS_k,
-    const vector<int>& CI_k,
+    const vector<double>& CI_k,
     const vector<double>& PUE_k,
     const vector<double>& e_k
 ) {

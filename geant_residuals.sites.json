@@ -1,0 +1,63 @@
+{
+  "Austria": {
+    "ci_g_per_kwh": 103.48,
+    "distance_km": 534.07,
+    "path": [
+      "Switzerland",
+      "Austria"
+    ]
+  },
+  "France": {
+    "ci_g_per_kwh": 40.48,
+    "distance_km": 435.015,
+    "path": [
+      "Switzerland",
+      "France"
+    ]
+  },
+  "Germany": {
+    "ci_g_per_kwh": 336.38,
+    "distance_km": 1313.412,
+    "path": [
+      "Switzerland",
+      "France",
+      "Germany"
+    ]
+  },
+  "Italy": {
+    "ci_g_per_kwh": 281.4,
+    "distance_km": 689.398,
+    "path": [
+      "Switzerland",
+      "Italy"
+    ]
+  },
+  "Netherlands": {
+    "ci_g_per_kwh": 250.72,
+    "distance_km": 1584.522,
+    "path": [
+      "Switzerland",
+      "Austria",
+      "Germany",
+      "Netherlands"
+    ]
+  },
+  "Spain": {
+    "ci_g_per_kwh": 146.22,
+    "distance_km": 1487.462,
+    "path": [
+      "Switzerland",
+      "France",
+      "Spain"
+    ]
+  },
+  "United Kingdom": {
+    "ci_g_per_kwh": 216.5,
+    "distance_km": 778.785,
+    "path": [
+      "Switzerland",
+      "France",
+      "United Kingdom"
+    ]
+  }
+}

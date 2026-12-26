@@ -1,0 +1,36 @@
+{
+  "router_countries": {
+    "12": "Germany",
+    "17": "France",
+    "2": "Switzerland",
+    "9": "United Kingdom",
+    "11": "Sweden",
+    "5": "Italy",
+    "8": "Austria",
+    "4": "Czech Republic",
+    "1": "Netherlands",
+    "13": "Spain",
+    "3": "Hungary",
+    "18": "Belgium",
+    "7": "Slovakia",
+    "21": "Poland",
+    "22": "Greece",
+    "10": "Slovenia",
+    "16": "Portugal",
+    "19": "Luxembourg",
+    "14": "Ireland",
+    "20": "Estonia",
+    "15": "Israel",
+    "6": "Belarus",
+    "23": "Romania"
+  },
+  "ci_g_per_kwh": {
+    "Austria": 103.48,
+    "France": 40.48,
+    "Germany": 336.38,
+    "Italy": 281.4,
+    "Netherlands": 250.72,
+    "Spain": 146.22,
+    "United Kingdom": 216.5
+  }
+}

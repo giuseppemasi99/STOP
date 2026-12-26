@@ -11,7 +11,7 @@ using namespace chrono;
 tuple<vector<vector<vector<int>>>, vector<double>, double> getSTOPSolution(
     int n_machines, int n_demands, int n_models, double V,
     const vector<vector<double>>& omega,
-    const vector<double>& Z_k, const vector<int>& CI_k, const vector<double>& PUE_k, const vector<double>& e_k, double C_avg,
+    const vector<double>& Z_k, const vector<double>& CI_k, const vector<double>& PUE_k, const vector<double>& e_k, double C_avg,
     const vector<double>& W_k, const vector<double>& FLOPS_k, double R_avg, const vector<double>& Q_k,
     const vector<double>& sigma, const vector<double>& B_k,
     double Y, const vector<double>& delta_j, double P_avg,

@@ -49,10 +49,46 @@ in equivalent GFLOPs at each machine's capacity. STOP updates its carbon and
 delay queues from the logged observations. Measured runs use separate
 `execution=gross` and `execution=incremental` result directories.
 
-STOP reads the current round's bandwidth from `residuals.json` in the working or
-parent directory. Override with `--residuals_json PATH`. Entries are assigned
-in alphabetical order and converted from Gbit/s to bytes/s. Machines beyond
-the trace width keep the default bandwidth. Each round logs the actual `B_k`.
+### GÉANT network scenario for STOP
+
+STOP uses `geant_residuals.json` and `geant_residuals.sites.json` by default.
+The previous `residuals.json` is retained for comparison. Its parser included
+XML identifiers as traffic and divided rates by 900. Do not use it as a
+validated bandwidth trace. Override the new paths with `--residuals_json`
+and `--sites_json`. The other algorithms retain their original network model.
+
+The [TOTEM dataset](https://totem.info.ucl.ac.be/dataset.html) gives anonymized
+traffic rates in kbps over 15-minute bins. We use the first 300 sorted files,
+convert kbps to bps and treat missing pairs as zero. Each one-second simulation
+round uses the next traffic snapshot, so this is a time-compressed scenario.
+The 23 anonymized router IDs cannot be directly associated with the 27 nodes of
+the [2001 topology](https://raw.githubusercontent.com/mroughan/InternetTopologyZoo/master/gml/Geant2001.gml).
+The explicit scenario in `src/geant_scripts/scenario.json` pairs routers by
+descending total off-diagonal traffic (sent plus received over these 300 files)
+with nodes by descending total incident capacity, breaking capacity ties by GML
+order. These are modeled locations. Loads follow minimum-hop routes with
+independent directional capacity. We use the minimum remaining rate on each
+route from Switzerland. The trace models background traffic and does not
+simulate contention between STOP transfers on shared links.
+
+The site metadata gives path length as the sum of great-circle hop distances.
+STOP rounds to the nearest km and assumes 200,000 km/s one-way fiber propagation
+with zero extra fixed delay. Actual fiber routes and router delays are unknown.
+Static 2024 lifecycle emissions factors in gCO2e/kWh come from
+[Ember via Our World in Data](https://ourworldindata.org/grapher/carbon-intensity-electricity.csv).
+They define a separate scenario year from the historical traffic. Sites are
+assigned alphabetically, cycling for more than seven machines with independent
+replica links. See `country_k`, `CI_k`, `D_k` and `sites` in config.json and
+`B_k` in each round (bytes/s).
+
+To reproduce the trace, extract the [TOTEM v2 archive](https://totem.run.montefiore.uliege.be/files/data/traffic-matrices-anonymized-v2.tar.bz2)
+and download the GML above under `geant/`, then run
+
+```bash
+python src/geant_scripts/dynamic_bandwidth_residual.py --topology geant/Geant2001.gml \
+  --tm-glob 'geant/traffic-matrices/IntraTM-*.xml' --n-steps 300 \
+  --mapping src/geant_scripts/scenario.json
+```
 
 ### Sampling demands from JSON
 
