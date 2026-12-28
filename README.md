@@ -21,7 +21,47 @@ cd ..
 ./build/STOP --method STOP --model_name Yolo --n_machines 3 --max_demands_per_round 1000 --seed 0 --C_avg 0.001 --R_avg 2 --V 500
 ```
 
-### Simulating measured execution
+### Heterogeneous STOP replay
+
+Run from the repository root. This example uses illustrative constraints.
+
+```bash
+./build/STOP --method STOP --model_name Yolo --n_machines 3 \
+  --hardware_profiles json_demands/hardware/profiles.json --execution gross \
+  --min_demands_per_round 10 --max_demands_per_round 20 --seed 17 \
+  --C_avg 0.0002 --R_avg 0.15 --V 250
+```
+
+Choose `Whisper` or `Whisper3` for audio and `incremental` for idle-adjusted
+energy. The profile option is exclusive to STOP and replaces `--demands_json`.
+The default execution mode for profiles is gross.
+
+[profiles.json](json_demands/hardware/profiles.json) lists machines in order,
+cycling for extra machines. Each site receives one profile. The default first
+three sites pair Austria with the RTX 2060, France with the RTX 3070 Laptop,
+and Germany with the RTX 3080. These are simulation placements. Permute the
+machine list to separate hardware effects from geographic effects.
+Profile directories are relative to the configuration file.
+
+The RTX 3080 reference supplies the shared seeded demand stream, input sizes,
+GFLOPs, expected model scores and target. The loader matches YOLO by image
+path and Whisper by demand ID, checks input metadata including audio hashes,
+and rejects missing or duplicate inputs. For each host the scheduler uses
+effective GFLOP/s and Wh/GFLOP calibrated over all inputs and selected model
+variants in the same workload. The rates are total reference GFLOPs divided
+by local service seconds and total local Wh divided by reference GFLOPs.
+These are in-sample aggregate estimates. The optimizer receives no per-request
+hardware measurements.
+
+After assignment STOP uses the selected host's own score, energy and
+`energy.window_s / energy.repetitions` seconds for queue feedback. This
+timing matches the energy burst across all three profiles. Config logs store
+the machine order, effective rates and sites. Each round logs zero-based
+`assignments` triples [reference row, machine, model] for served requests.
+Repeated triples are possible with replacement. Hardware order and energy
+mode are included in the output path.
+
+### Single-profile measured execution
 
 From the repository root, run a measured simulation with
 
@@ -466,4 +506,4 @@ decoding, with a fresh Whisper profile for changed transcriptions.
 Match by image path or demand_id across profiles. Verify identical sensor
 coverage before comparing component sums. A separate DRAM zone, when present,
 adds energy to the sum. For the RTX 3080 baseline use GPU plus CPU package
-consistently across hosts. A single STOP run currently accepts one profile.
+consistently across hosts. Use `--hardware_profiles` for a mixed fleet as described above.

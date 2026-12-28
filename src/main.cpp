@@ -2,6 +2,7 @@
 #include "utils.h"
 #include "model/model.h"
 #include "model/performance.h"
+#include "model/hardware.h"
 #include "methods/random.h"
 #include "methods/roundrobin.h"
 #include "methods/stop.h"
@@ -48,9 +49,20 @@ int main(int argc, char* argv[]) {
     }
 
     string execution = parser.get("execution", "auto");
-    unique_ptr<DemandDataset> demand_dataset;
-    if (!demands_json.empty()) {
-        demand_dataset = make_unique<DemandDataset>(demands_json, model_name, execution);
+    const bool stop = method.find("STOP") != string::npos;
+    const string profiles_file = parser.get("hardware_profiles");
+    unique_ptr<HardwareProfiles> hardware;
+    unique_ptr<DemandDataset> single_profile;
+    const DemandDataset* demand_dataset = nullptr;
+    if (!profiles_file.empty()) {
+        if (!stop || !demands_json.empty())
+            throw invalid_argument("Use --hardware_profiles with STOP and omit --demands_json");
+        if (execution == "auto") execution = "gross";
+        hardware = make_unique<HardwareProfiles>(profiles_file, model_name, execution, n_machines);
+        demand_dataset = &hardware->reference();
+    } else if (!demands_json.empty()) {
+        single_profile = make_unique<DemandDataset>(demands_json, model_name, execution);
+        demand_dataset = single_profile.get();
         execution = demand_dataset->execution_mode();
     } else if (execution == "auto" || execution == "analytical") {
         execution = "analytical";
@@ -58,7 +70,6 @@ int main(int argc, char* argv[]) {
         throw invalid_argument("Measured execution requires --demands_json");
     }
     const bool measured = execution != "analytical";
-    const bool stop = method.find("STOP") != string::npos;
     const string network_dir = filesystem::exists("geant_residuals.json") ? "" : "../";
     string residuals = parser.get("residuals_json", network_dir + "geant_residuals.json");
     auto sibling = filesystem::path(residuals).replace_extension(".sites.json");
@@ -113,13 +124,17 @@ int main(int argc, char* argv[]) {
     uniform_int_distribution<> dist_TDP(0, TDPs_options.size() - 1);
     mt19937 rng_FLOPs(seed);
     uniform_int_distribution<> dist_FLOPs(0, FLOPSs_options.size() - 1);
+    vector<double> e_k(n_machines);
     for (int i = 0; i < n_machines; ++i) {
+        if (hardware) {
+            FLOPS_k[i] = hardware->capacity(i);
+            e_k[i] = hardware->energy_rate(i);
+            continue;
+        }
         TDP_k[i] = TDPs_options[dist_TDP(rng_TDP)];
         FLOPS_k[i] = FLOPSs_options[dist_FLOPs(rng_FLOPs)] * 1e3;  // GigaFLOP/s
-    }
-    vector<double> e_k(n_machines);
-    for (int i = 0; i < n_machines; ++i)
         e_k[i] = TDP_k[i] / (3600.0 * FLOPS_k[i]);
+    }
     vector<double> Z_k(n_machines, 0.0);
 
     // Response time model
@@ -180,14 +195,20 @@ int main(int argc, char* argv[]) {
     params["seed"] = seed;
     params["method"] = method;
     params["model_name"] = model_name;
-    if (demand_dataset) params["demands_json"] = demands_json;
+    if (single_profile) params["demands_json"] = demands_json;
+    if (hardware) {
+        params["hardware_profiles"] = profiles_file;
+        params["profile_k"] = hardware->machines();
+        params["energy_wh_per_gflop_k"] = e_k;
+        params["timing"] = "window_s/repetitions";
+    }
     params["V"] = V;
     params["n_machines"] = n_machines;
     params["min_demands_per_round"] = min_demands_per_round;
     params["max_demands_per_round"] = max_demands_per_round;
     params["CI_k"] = CI_k;
     params["PUE_k"] = PUE_k;
-    params["TDP_k"] = TDP_k;
+    if (!hardware) params["TDP_k"] = TDP_k;
     params["FLOPS_k"] = FLOPS_k;
     params["C_avg"] = C_avg;
     params["B_k"] = B_k;
@@ -206,6 +227,10 @@ int main(int argc, char* argv[]) {
     if (method != "Random" && method != "RoundRobin" && method != "Li2024-AllDemandsExecuted")
         oss << "-V=" << V;
     if (measured) oss << "/execution=" << execution;
+    if (hardware) {
+        oss << "/profiles";
+        for (const auto& id : hardware->machines()) oss << "-" << id;
+    }
     oss << "/n_m=" << n_machines << "-max_d=" << max_demands_per_round;
     if (method != "Random" && method != "RoundRobin")
         oss << "/C_avg=" << setprecision(8) << C_avg << "-R_avg=" << setprecision(8) << R_avg;
@@ -298,18 +323,24 @@ int main(int argc, char* argv[]) {
         }
         vector<double> energy_j(n_machines), inference_s(n_machines);
         vector<int> throughput(n_models, 0);
+        vector<vector<size_t>> assignments;
         vector<double> score_sums(n_models, 0.0);
         for (int m = 0; m < n_machines; ++m) {
             for (int d = 0; d < n_demands; ++d) {
                 for (int mod = 0; mod < n_models; ++mod) {
                     int assigned = x[m][d][mod];
                     if (assigned == 0) continue;
+                    const Demand* actual = demand_dataset ? &demands[d] : nullptr;
+                    if (hardware) {
+                        actual = &hardware->outcome(m, demands[d].row);
+                        assignments.push_back({demands[d].row, size_t(m), size_t(mod)});
+                    }
                     if (measured) {
-                        const auto& cost = demands[d].execution[mod];
+                        const auto& cost = actual->execution[mod];
                         energy_j[m] += assigned * cost.joules;
                         inference_s[m] += assigned * cost.seconds;
                     }
-                    double score = demand_dataset ? demands[d].performance[mod] : delta_j_original[mod];
+                    double score = actual ? actual->performance[mod] : delta_j_original[mod];
                     throughput[mod] += assigned;
                     score_sums[mod] += assigned * score;
                 }
@@ -361,6 +392,7 @@ int main(int argc, char* argv[]) {
             round_result["energy_j_k"] = energy_j;
             round_result["inference_s_k"] = inference_s;
         }
+        if (hardware) round_result["assignments"] = assignments;
         round_result["B_k"] = B_k;
         logger.save_dict(round_result, "t=" + to_string(t) + ".json");
 

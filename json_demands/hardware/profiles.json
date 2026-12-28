@@ -1,0 +1,9 @@
+{
+  "reference": "3080",
+  "machines": ["2060", "3070", "3080"],
+  "profiles": {
+    "2060": "GPU-c8e94412-07c5-77cb-1a2d-a411dd8a9f9c",
+    "3070": "GPU-038480d9-4bc7-45ad-b575-04d3fb9fb56f",
+    "3080": "GPU-4a363af0-36ad-d10f-ed7a-8a64153dd4e3"
+  }
+}

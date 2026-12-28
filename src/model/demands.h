@@ -22,11 +22,14 @@ struct Demand {
     std::vector<double> gflops;
     std::vector<ExecutionCost> execution;
     std::vector<double> performance; // Realized scores on a 0..100 scale.
+    std::size_t row = 0; // Index within the source profile, preserved by sampling.
 };
 
 class DemandDataset {
     std::vector<Demand> demands_;
     std::string mode_;
+    std::vector<std::string> keys_;
+    std::vector<nlohmann::json> inputs_;
 
     static double positive_number(const nlohmann::json& value) {
         if (!value.is_number())
@@ -59,7 +62,7 @@ class DemandDataset {
 
 public:
     explicit DemandDataset(const std::string& path, const std::string& model_name = "Yolo",
-                           std::string mode = "auto") : mode_(mode) {
+                           std::string mode = "auto", bool hardware_profile = false) : mode_(mode) {
         if (mode != "auto" && mode != "analytical" && mode != "gross" && mode != "incremental")
             throw std::invalid_argument("Unknown execution mode: " + mode);
         std::vector<std::string> model_names;
@@ -109,15 +112,33 @@ public:
                 }
                 Demand demand{static_cast<int>(size),
                               positive_number(record.at("input_bytes")), {}, {}, {}};
+                demand.row = i;
+                if (hardware_profile) {
+                    const bool image = model_name == "Yolo";
+                    keys_.push_back(record.at(image ? "image" : "demand_id").get<std::string>());
+                    if (keys_.back().empty()) throw std::runtime_error("Empty demand ID");
+                    if (image)
+                        inputs_.push_back({record.at("input_bytes"), record.at("width"), record.at("height"),
+                                           record.at("ground_truth_label")});
+                    else
+                        inputs_.push_back({record.at("input_bytes"), record.at("audio_sha256"),
+                                           record.at("duration_seconds"), record.at("ground_truth_transcript")});
+                }
                 for (const auto& name : model_names) {
                     const auto& result = record.at("models").at(name);
                     demand.gflops.push_back(positive_number(result.at("gflops")));
                     if (mode_ != "analytical") {
                         const auto& energy = result.at("energy");
                         const auto& selected = mode_ == "incremental" ? energy.at("incremental") : energy;
-                        demand.execution.push_back({
-                            positive_number(selected.at("measured_components_sum_j")),
-                            positive_number(result.at("inference_time_ms")) / 1000.0});
+                        double seconds;
+                        if (hardware_profile) {
+                            const auto& count = energy.at("repetitions");
+                            if (!count.is_number_integer()) throw std::runtime_error("Invalid repetition count");
+                            seconds = positive_number(energy.at("window_s")) / positive_number(count);
+                        } else {
+                            seconds = positive_number(result.at("inference_time_ms")) / 1000.0;
+                        }
+                        demand.execution.push_back({positive_number(selected.at("measured_components_sum_j")), seconds});
                     }
                     demand.performance.push_back(realized_performance(record, result));
                 }
@@ -128,6 +149,11 @@ public:
             }
         }
     }
+
+    std::size_t size() const { return demands_.size(); }
+    const Demand& at(std::size_t i) const { return demands_.at(i); }
+    const std::string& key(std::size_t i) const { return keys_.at(i); }
+    const nlohmann::json& input(std::size_t i) const { return inputs_.at(i); }
 
     const std::string& execution_mode() const { return mode_; }
 
