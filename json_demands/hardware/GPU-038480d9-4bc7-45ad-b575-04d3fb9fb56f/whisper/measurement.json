@@ -1,0 +1,23 @@
+{
+  "gpu": "NVIDIA GeForce RTX 3070 Laptop GPU",
+  "uuid": "GPU-038480d9-4bc7-45ad-b575-04d3fb9fb56f",
+  "idle_seconds": 10,
+  "settle_seconds": 5,
+  "rapl": [
+    "intel-rapl:0/package-0",
+    "intel-rapl:0:0/core",
+    "intel-rapl:0:1/uncore",
+    "intel-rapl:1/psys"
+  ],
+  "minimum_seconds": 1.0,
+  "minimum_repetitions": 3,
+  "local_profile": true,
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+  "driver": "580.196.07",
+  "torch": "2.14.0+cu130",
+  "transformers": "4.53.2",
+  "ultralytics": "8.4.153",
+  "power_limit_mw": null,
+  "source_sha256": "84625fcda33330b90902e57705b09cf4f570cec35b6c99ae789a3f589041fed8",
+  "rows": 2703
+}

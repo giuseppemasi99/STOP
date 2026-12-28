@@ -1,0 +1,20 @@
+{
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "uuid": "GPU-c8e94412-07c5-77cb-1a2d-a411dd8a9f9c",
+  "idle_seconds": 10,
+  "settle_seconds": 5,
+  "rapl": [
+    "intel-rapl:0/package-0"
+  ],
+  "minimum_seconds": 1.0,
+  "minimum_repetitions": 3,
+  "local_profile": true,
+  "cpu": "Intel(R) Core(TM) i9-10920X CPU @ 3.50GHz",
+  "driver": "580.196.07",
+  "torch": "2.14.0+cu130",
+  "transformers": "4.53.2",
+  "ultralytics": "8.4.153",
+  "power_limit_mw": 160000,
+  "source_sha256": "84625fcda33330b90902e57705b09cf4f570cec35b6c99ae789a3f589041fed8",
+  "rows": 2703
+}
