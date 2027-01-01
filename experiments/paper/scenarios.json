@@ -1,0 +1,38 @@
+[
+  {
+    "model": "Yolo",
+    "regime": "low",
+    "min_arrivals": 10,
+    "max_arrivals": 1000,
+    "C_avg": 0.001,
+    "R_avg": 2,
+    "P_avg": 90
+  },
+  {
+    "model": "Whisper",
+    "regime": "low",
+    "min_arrivals": 10,
+    "max_arrivals": 100,
+    "C_avg": 0.004,
+    "R_avg": 0.2,
+    "P_avg": 94
+  },
+  {
+    "model": "Yolo",
+    "regime": "high",
+    "min_arrivals": 10,
+    "max_arrivals": 3000,
+    "C_avg": 0.003,
+    "R_avg": 7,
+    "P_avg": 90
+  },
+  {
+    "model": "Whisper",
+    "regime": "high",
+    "min_arrivals": 10,
+    "max_arrivals": 1000,
+    "C_avg": 0.025,
+    "R_avg": 2,
+    "P_avg": 94
+  }
+]

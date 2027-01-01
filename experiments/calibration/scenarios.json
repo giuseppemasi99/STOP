@@ -1,0 +1,42 @@
+[
+  {
+    "model": "Yolo",
+    "regime": "low",
+    "min_arrivals": 10,
+    "max_arrivals": 714,
+    "reference_capacity": 452.39818994881006,
+    "expected_load": 0.8001800361777778,
+    "C_avg": 0.0054122518147125195,
+    "R_avg": 0.850319761989086
+  },
+  {
+    "model": "Yolo",
+    "regime": "high",
+    "min_arrivals": 10,
+    "max_arrivals": 1348,
+    "reference_capacity": 452.39818994881006,
+    "expected_load": 1.5008901783555555,
+    "C_avg": 0.010151709895551935,
+    "R_avg": 1.590669260573846
+  },
+  {
+    "model": "Whisper",
+    "regime": "low",
+    "min_arrivals": 10,
+    "max_arrivals": 12,
+    "reference_capacity": 13.18070063544507,
+    "expected_load": 0.83455351155,
+    "C_avg": 0.007387967147181789,
+    "R_avg": 0.8399560213613723
+  },
+  {
+    "model": "Whisper",
+    "regime": "high",
+    "min_arrivals": 10,
+    "max_arrivals": 30,
+    "reference_capacity": 13.18070063544507,
+    "expected_load": 1.517370021,
+    "C_avg": 0.013432667540330524,
+    "R_avg": 1.5232054949427547
+  }
+]

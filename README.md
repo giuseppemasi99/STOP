@@ -7,7 +7,7 @@ git clone https://github.com/Microsoft/vcpkg.git
 cd vcpkg
 ./bootstrap-vcpkg.sh
 export PATH="$PATH:$(pwd)"
-./vcpkg install highs
+./vcpkg install highs nlohmann-json
 ```
 
 ### Running STOP
@@ -43,20 +43,34 @@ and Germany with the RTX 3080. These are simulation placements. Permute the
 machine list to separate hardware effects from geographic effects.
 Profile directories are relative to the configuration file.
 
-The RTX 3080 reference supplies the shared seeded demand stream, input sizes,
-GFLOPs, expected model scores and target. The loader matches YOLO by image
-path and Whisper by demand ID, checks input metadata including audio hashes,
-and rejects missing or duplicate inputs. For each host the scheduler uses
-effective GFLOP/s and Wh/GFLOP calibrated over all inputs and selected model
-variants in the same workload. The rates are total reference GFLOPs divided
-by local service seconds and total local Wh divided by reference GFLOPs.
-These are in-sample aggregate estimates. The optimizer receives no per-request
-hardware measurements.
+The RTX 3080 reference supplies the shared seeded demand stream. The dispatcher
+sees input dimensions or duration and transfer bytes. It estimates work with
+the analytical model and uses the model's fixed accuracy estimates. Profiles
+are joined by image path or demand ID with input metadata validation.
+
+Each profile needs a `dispatcher` entry in profiles.json with positive
+`gflops_per_second` and `power_w`. The estimated cost in Wh/GFLOP is power
+divided by 3,600 times capacity. These nominal GPU estimates are the same in
+gross and incremental mode. They can differ substantially from effective
+inference rates and measured GPU plus CPU package energy.
+
+| Profile | GFLOP/s | Watts |
+| --- | ---: | ---: |
+| [RTX 2060](https://www.techspot.com/specs/gpu/188332-nvidia-geforce-rtx-2060-6gb.html) | 6450 | 160 |
+| [RTX 3070 Laptop](https://www.nvidia.com/en-us/geforce/laptops/30-series/) | 13209.6 | 85 |
+| [RTX 3080](https://www.techspot.com/specs/gpu/223293-nvidia-geforce-rtx-3080.html) | 29770 | 320 |
+
+The laptop estimate uses 5,120 cores, two operations per cycle and the low
+end of the published boost range (1.29 GHz), with the host's 85 W power cap.
+Earlier saved 30-seed results used profiled GFLOPs and empirical rates.
+New configurations record `dispatch_estimator: analytical`. The threshold
+runner reuses the previously calibrated budgets from experiments/thresholds/scenarios.json
+without refitting on replay data. Those budgets remain in-sample.
 
 After assignment STOP uses the selected host's own score, energy and
 `energy.window_s / energy.repetitions` seconds for queue feedback. This
 timing matches the energy burst across all three profiles. Config logs store
-the machine order, effective rates and sites. Each round logs zero-based
+the machine order, nominal rates and sites. Each round logs zero-based
 `assignments` triples [reference row, machine, model] for served requests.
 Repeated triples are possible with replacement. Hardware order and energy
 mode are included in the output path.
@@ -160,7 +174,7 @@ For YOLO, the JSON must be a non-empty array with one entry per image:
 These costs are illustrative. Width and height must be positive integers;
 `input_bytes` and all three `gflops` values must be finite and positive.
 `get_sizes` returns width times height, `get_sigma` returns transfer bytes, and
-`get_omega` returns GFLOPs in nano/medium/large order for the same sampled records.
+`get_omega` estimates nano/medium/large GFLOPs from the pixel count using the original polynomials.
 Specify bytes for the representation actually transmitted, and GFLOPs for the
 input after the model's preprocessing. No image files are opened at runtime.
 Each model entry must also provide an observed outcome. In priority order, the
@@ -191,14 +205,12 @@ four-model implementation:
 The audio costs above are illustrative, and must describe the full clip rather
 than a single processing segment. Duration must be finite and positive.
 `get_sizes` rounds duration up to integer seconds to preserve its existing
-interface; `get_sigma` and `get_omega` return the exact bytes and GFLOPs supplied
-in the JSON, without recomputing them from rounded duration. No audio is opened.
-`Whisper3` uses tiny/small/medium and does not require a large-model entry.
-
-The STOP normalization uses the dataset's mean medium-model GFLOPs for YOLO,
-and the mean across all selected model variants for Whisper/Whisper3.
-The dataset path is saved in `config.json`; result directory naming is unchanged,
-so use a separate working directory to preserve runs with identical parameters.
+interface. `get_sigma` returns the transmitted byte count. The original Whisper
+formula uses floor(integer seconds / 30) + 1 segments. `Whisper3` uses
+tiny/small/medium. `WhisperPaper` interprets the same three historical cost
+coefficients as Tiny/Base/Small. This mapping is an assumption from the
+original notebook. The dispatcher uses the analytical queue normalization.
+The loader still validates recorded GFLOPs for file compatibility.
 
 The JSON loader and accessor tests can be run independently of the simulator:
 
@@ -210,10 +222,11 @@ ctest --test-dir build --output-on-failure
 
 ### Ground-truth performance feedback
 
-For JSON workloads, model-wide mean performance is calculated once over the full
-dataset. The raw target is the unweighted mean of those model means, fixed for
-all timesteps. The dispatcher uses those model-wide estimates when selecting
-assignments; individual sampled outcomes enter feedback only after scheduling.
+The dispatcher uses the nominal percentages below. The target defaults to
+the model's configured value and can be overridden with `--P_avg` for STOP.
+With `--performance_weighting served`, STOP uses raw score differences with
+a constant amplification and a fixed mean arrival count. Each assignment
+has equal weight. The following scaling applies to arrival weighting.
 
 STOP scales expected scores, the target, and achieved per-model batch averages
 using the same piecewise linear function, with linear extrapolation outside the
@@ -507,3 +520,19 @@ Match by image path or demand_id across profiles. Verify identical sensor
 coverage before comparing component sums. A separate DRAM zone, when present,
 adds energy to the sum. For the RTX 3080 baseline use GPU plus CPU package
 consistently across hosts. Use `--hardware_profiles` for a mixed fleet as described above.
+
+### Calibration experiments
+
+See the [three-to-seven machine sweep](experiments/calibration/README.md) for reproducible pilot settings, results, and solver notes.
+
+See the [measured STOP runs with the thresholds of Figures 1–4](experiments/paper/README.md) for the Tiny/Base/Small configuration.
+
+For the latest incremental results, see the [combined fleet and worst-machine plots](experiments/analytical/incremental-check/combined.pdf) and [reproduction steps](experiments/analytical/incremental-check/README.md).
+
+### Whisper Base hosts
+
+The optional launch and collection helpers use SSH aliases `Desktop-JPM` and
+`Alien-1` for the RTX 2060 and RTX 3070 Laptop. Configure these in your SSH
+config or set `STOP_2060_HOST` and `STOP_3070_HOST` to SSH destinations
+such as `user@host`. The launcher verifies hostnames and GPU identifiers.
+The committed measurements suffice for replay without remote access.

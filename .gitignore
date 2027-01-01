@@ -28,3 +28,6 @@ __pycache__/
 /json_demands/base/*/whisper/progress.jsonl
 
 !/run_base_remote.sh
+
+# Keep the published preview and its reproduction instructions.
+!/experiments/thresholds/plots/
