@@ -51,7 +51,7 @@ int main() {
             saw_second |= !is_first;
             require(sizes[i] == (is_first ? 200 : 600), "sampled pixels");
             require(sigma[i] == (is_first ? 123 : 456), "bytes stay aligned with pixels");
-            require(omega[i] == vector<double>({1, is_first ? 2.0 : 8.0, 3}), "model costs stay aligned");
+            require(omega[i] == model.get_omega(vector<int>{sizes[i]})[0], "analytical pixel costs");
         }
         require(saw_first && saw_second, "both records sampled");
         require(batch.size() == 100, "sampling with replacement exceeds dataset size");
@@ -157,9 +157,8 @@ int main() {
             require(durations[i] == (short_audio ? 13 : 65), "audio duration rounds up");
             require(audio_batch[i].size == audio_repeat[i].size, "audio seed reproducibility");
             require(audio_sigma[i] == (short_audio ? 392000 : 2080000), "audio bytes alignment");
-            require(audio_omega[i] == (short_audio ? vector<double>{10, 20, 30, 40} :
-                                                    vector<double>{30, 60, 90, 120}),
-                    "four Whisper costs stay ordered and aligned");
+            require(audio_omega[i] == whisper.get_omega(vector<int>{durations[i]})[0],
+                    "analytical Whisper duration costs");
         }
         require(saw_short && saw_long, "both audio records sampled with replacement");
         require(whisper_dataset.mean_gflops(3) == 80, "Whisper empirical model mean");
@@ -170,8 +169,14 @@ int main() {
         WhisperThreeModels whisper3;
         auto audio3 = whisper3_dataset.sample(10, audio_rng);
         for (const auto& costs : whisper3.get_omega(audio3))
-            require(costs.size() == 3 && costs[2] == 3 * costs[0], "Whisper3 cost ordering");
+            require(costs.size() == 3 && costs[0] < costs[1] && costs[1] < costs[2], "Whisper3 cost ordering");
 
+        json paper_audio = audio;
+        paper_audio["models"]["base"] = {{"gflops", 15}, {"correct", false}};
+        fixture.write(json::array({paper_audio}));
+        DemandDataset paper_data(fixture.path.string(), "WhisperPaper");
+        require(paper_data.at(0).gflops == vector<double>({10,15,20}), "Tiny/Base/Small order");
+        require(paper_data.mean_performance() == vector<double>({100,0,100}), "Base score alignment");
         auto rejects_audio = [&](const json& invalid) {
             fixture.write(json::array({invalid}));
             try { DemandDataset invalid_dataset(fixture.path.string(), "Whisper"); }
@@ -216,6 +221,8 @@ int main() {
                   scaled[last] + (scaled[last]-scaled[last-1])/(raw[last]-raw[last-1]),
                   "upper extrapolation");
         }
+        close(model.performance_slope(), 9.9, "YOLO linear amplification");
+        close(whisper.performance_slope(), 33, "Whisper linear amplification");
         close(whisper.scale_performance(94.5), 49.5, "target uses the same interpolation");
         close(model.scale_performance(0), -832, "YOLO incorrect singleton score");
         close(model.scale_performance(100), 150, "YOLO correct singleton score");

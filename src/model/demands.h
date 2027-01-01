@@ -16,6 +16,13 @@ struct ExecutionCost {
     double seconds;
 };
 
+// This is the entire pre-assignment view. The row is an opaque replay key.
+struct DemandInput {
+    int size;
+    double input_bytes;
+    std::size_t row;
+};
+
 struct Demand {
     int size;
     double input_bytes;
@@ -68,6 +75,7 @@ public:
         std::vector<std::string> model_names;
         if (model_name == "Yolo") model_names = {"nano", "medium", "large"};
         else if (model_name == "Whisper") model_names = {"tiny", "small", "medium", "large"};
+        else if (model_name == "WhisperPaper") model_names = {"tiny", "base", "small"};
         else if (model_name == "Whisper3") model_names = {"tiny", "small", "medium"};
         else throw std::invalid_argument("Unsupported demand model: " + model_name);
         std::ifstream input(path);
@@ -167,6 +175,18 @@ public:
         for (int i = 0; i < count; ++i)
             sampled.push_back(demands_[draw(rng)]);
         return sampled;
+    }
+
+    std::vector<DemandInput> sample_inputs(int count, std::mt19937& rng) const {
+        if (count < 0) throw std::invalid_argument("Demand count must be non-negative");
+        std::uniform_int_distribution<std::size_t> draw(0, demands_.size()-1);
+        std::vector<DemandInput> result;
+        result.reserve(count);
+        for (int i = 0; i < count; ++i) {
+            const auto& d = demands_[draw(rng)];
+            result.push_back({d.size, d.input_bytes, d.row});
+        }
+        return result;
     }
 
     std::vector<double> mean_performance() const {

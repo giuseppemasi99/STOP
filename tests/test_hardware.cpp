@@ -38,12 +38,18 @@ int main() {
         f.save("profiles.json", {{"reference", "a"}, {"machines", {"b", "a"}},
                                  {"profiles", {{"a", "first"}, {"b", "second"}}}});
         auto config = f.root / "profiles.json";
+        auto spec = json::parse(std::ifstream(config));
+        spec["dispatcher"]["a"] = {{"gflops_per_second", 111}, {"power_w", 100}};
+        spec["dispatcher"]["b"] = {{"gflops_per_second", 222}, {"power_w", 150}};
+        f.save("profiles.json", spec);
         f.save("first/yolo/demands.json", json::array({image("cat", true, 3, 5), image("dog", false, 3, 5)}));
         auto other = json::array({image("dog", true, 4, 10), image("cat", false, 6, 10)});
         f.save("second/yolo/demands.json", other);
         HardwareProfiles gross(config, "Yolo", "gross", 3);
         HardwareProfiles net(config, "Yolo", "incremental", 2);
-        require(gross.capacity(0) == 20 && gross.capacity(1) == 10, "effective service rate");
+        require(gross.capacity(0) == 222 && gross.capacity(1) == 111, "fixed service rate");
+        require(gross.energy_rate(0) == net.energy_rate(0) &&
+                gross.energy_rate(0) == 150.0 / (3600*222), "fixed energy rate");
         require(gross.outcome(0, 0).execution[0].joules == 6, "match reordered IDs");
         require(gross.outcome(0, 0).execution[0].seconds == .1, "burst duration");
         require(net.outcome(0, 0).execution[0].joules == 3, "incremental energy");

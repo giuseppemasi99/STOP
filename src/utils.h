@@ -107,13 +107,13 @@ vector<double> update_Q(const vector<double>& Q_k, const vector<double>& FLOPS_k
 double update_Y_Perc(
     double Y,
     double x_at_delta,
-    int n_demands,
+    double performance_count,
     double accuracy_normalization
 ) {
-    if (n_demands == 0) {
+    if (performance_count == 0) {
         return Y;
     }
-    return max(Y + (x_at_delta * 100.0) / (n_demands * accuracy_normalization), 0.0);
+    return max(Y + (x_at_delta * 100.0) / (performance_count * accuracy_normalization), 0.0);
 }
 
 vector<double> alpha(

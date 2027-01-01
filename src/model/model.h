@@ -20,6 +20,14 @@ public:
     virtual double normalization_constant(int max_demands_per_round, int n_machines) const {return 0.0;}
     virtual vector<double> get_delta_j_original() const { return {}; }
     virtual vector<double> scaled_accuracy_anchors() const { return {}; }
+    double performance_slope() const {
+        const auto raw = get_delta_j_original();
+        const auto scaled = scaled_accuracy_anchors();
+        if (raw.size() < 2 || raw.size() != scaled.size() ||
+            raw.back() <= raw.front() || scaled.back() <= scaled.front())
+            throw invalid_argument("Invalid performance anchors");
+        return (scaled.back() - scaled.front()) / (raw.back() - raw.front());
+    }
     double scale_performance(double accuracy) const {
         if (!isfinite(accuracy)) throw invalid_argument("Performance must be finite");
         const auto raw = get_delta_j_original();
@@ -56,14 +64,7 @@ public:
         return sigma;
     }
     vector<vector<double>> get_omega(const vector<Demand>& demands) const {
-        vector<vector<double>> omega;
-        omega.reserve(demands.size());
-        for (const auto& demand : demands) {
-            if (demand.gflops.size() != static_cast<size_t>(get_n_models()))
-                throw invalid_argument("Demand model costs do not match the selected model");
-            omega.push_back(demand.gflops);
-        }
-        return omega;
+        return get_omega(get_sizes(demands));
     }
 
 

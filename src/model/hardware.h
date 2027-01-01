@@ -49,22 +49,20 @@ public:
             for (std::size_t i = 0; i < data.size(); ++i)
                 if (!index.emplace(data.key(i), i).second)
                     throw std::runtime_error("Duplicate demand in " + id + ": " + data.key(i));
-            double work = 0, seconds = 0, joules = 0;
+            // Fixed hardware assumptions are independent of all replay outcomes.
+            const auto& spec = config.at("dispatcher").at(id);
+            profile.gflops_per_second = spec.at("gflops_per_second").get<double>();
+            const double watts = spec.at("power_w").get<double>();
+            if (!std::isfinite(profile.gflops_per_second) || profile.gflops_per_second <= 0 ||
+                !std::isfinite(watts) || watts <= 0)
+                throw std::invalid_argument("Invalid dispatcher hardware estimates for " + id);
+            profile.wh_per_gflop = watts / (3600.0 * profile.gflops_per_second);
             for (std::size_t i = 0; i < ref.size(); ++i) {
                 const auto it = index.find(ref.key(i));
                 if (it == index.end() || data.input(it->second) != ref.input(i))
                     throw std::runtime_error("Mismatched input in " + id + ": " + ref.key(i));
                 profile.rows.push_back(it->second);
-                const auto& costs = data.at(it->second).execution;
-                for (std::size_t j = 0; j < costs.size(); ++j) {
-                    // Same GFLOP estimates as STOP, even if a local transcript differs.
-                    work += ref.at(i).gflops[j];
-                    seconds += costs[j].seconds;
-                    joules += costs[j].joules;
-                }
             }
-            profile.gflops_per_second = work / seconds;
-            profile.wh_per_gflop = joules / (3600.0 * work);
         }
     }
 

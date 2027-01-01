@@ -42,7 +42,7 @@ int main(int argc, char* argv[]) {
     if (model_name == "Yolo") model = make_unique<Yolo>();
     else if (model_name == "Whisper") {
         model = make_unique<Whisper>();
-    } else if (model_name == "Whisper3") {
+    } else if (model_name == "Whisper3" || model_name == "WhisperPaper") {
         model = make_unique<WhisperThreeModels>();
     } else {
         throw runtime_error("Unknown model: " + model_name);
@@ -69,6 +69,8 @@ int main(int argc, char* argv[]) {
     } else {
         throw invalid_argument("Measured execution requires --demands_json");
     }
+    if (model_name == "WhisperPaper" && !demand_dataset)
+        throw invalid_argument("WhisperPaper requires measured Tiny, Base and Small demand profiles");
     const bool measured = execution != "analytical";
     const string network_dir = filesystem::exists("geant_residuals.json") ? "" : "../";
     string residuals = parser.get("residuals_json", network_dir + "geant_residuals.json");
@@ -85,18 +87,6 @@ int main(int argc, char* argv[]) {
     double normalization_constant = model->normalization_constant(max_demands_per_round, n_machines);
 
     normalization_constant *= (min_demands_per_round + max_demands_per_round - 1.0) / max_demands_per_round;
-    if (demand_dataset) {
-        // Use the same model weighting as each synthetic workload's normalization.
-        double mean_cost = 0.0;
-        if (model_name == "Yolo") {
-            mean_cost = demand_dataset->mean_gflops(1);
-        } else {
-            for (int j = 0; j < n_models; ++j)
-                mean_cost += demand_dataset->mean_gflops(j) / n_models;
-        }
-        normalization_constant = mean_cost * ((min_demands_per_round + max_demands_per_round - 1.0) / 2.0) / n_machines;
-    }
-
     // Real queue
     vector<double> Q_k(n_machines, 0.0);
 
@@ -156,7 +146,10 @@ int main(int argc, char* argv[]) {
         const_k[i] = dist_const(rng_const) * 1e-3; // seconds
     unique_ptr<GeantTrace> network;
     if (stop) {
-        network = make_unique<GeantTrace>(residuals, sites_file, n_machines, T);
+        vector<string> order;
+        const auto order_file = parser.get("country_order_json");
+        if (!order_file.empty()) order = GeantTrace::read(order_file).get<vector<string>>();
+        network = make_unique<GeantTrace>(residuals, sites_file, n_machines, T, order);
         B_k = network->bytes_per_second.front();
         for (int k = 0; k < n_machines; ++k) {
             const auto& site = network->sites.at(network->countries[k]);
@@ -171,21 +164,35 @@ int main(int argc, char* argv[]) {
     double Y = 0.0;
     vector<double> delta_j_original = model->get_delta_j_original();
     double P_avg_original = model->get_P_avg();
-    const bool scaled_performance = method.find("STOP") != string::npos;
-    if (demand_dataset) {
-        delta_j_original = demand_dataset->mean_performance();
-        P_avg_original = accumulate(delta_j_original.begin(), delta_j_original.end(), 0.0) / n_models;
+    const string weighting = parser.get("performance_weighting", "arrival");
+    const bool equal_weight = weighting == "served";
+    if (weighting != "arrival" && !equal_weight)
+        throw invalid_argument("performance_weighting must be arrival or served");
+    if (equal_weight && !stop)
+        throw invalid_argument("Served weighting requires STOP");
+    const bool scaled_performance = stop && !equal_weight;
+    const double mean_arrivals = (min_demands_per_round + max_demands_per_round - 1.0) / 2;
+    if (equal_weight && mean_arrivals <= 0)
+        throw invalid_argument("Served weighting requires a positive mean arrival count");
+    if (parser.args.count("P_avg")) {
+        P_avg_original = parser.get_double("P_avg");
+        if (!stop || !isfinite(P_avg_original) || P_avg_original < 0 || P_avg_original > 100)
+            throw invalid_argument("P_avg requires STOP and a percentage from 0 to 100");
     }
     double P_avg = scaled_performance ? model->scale_performance(P_avg_original) : P_avg_original;
     // The extrapolated target may be zero or negative. Keep a fixed positive
     // normalization so its sign never reverses the accuracy feedback.
-    const double accuracy_normalization = 50.0;
+    // With equal weights, amplify raw percentage-point differences by the
+    // slope between the outer anchors, without changing their relative weights.
+    const double accuracy_normalization = equal_weight ? 50.0 / model->performance_slope() : 50.0;
     vector<double> delta_j = delta_j_original;
     if (scaled_performance)
         for (auto& score : delta_j) score = model->scale_performance(score);
 
     unordered_map<string, nlohmann::json> params;
     params["execution"] = execution;
+    params["dispatch_estimator"] = "analytical";
+    params["normalization_constant"] = normalization_constant;
     if (stop) {
         params["residuals_json"] = residuals;
         params["sites_json"] = sites_file;
@@ -220,12 +227,16 @@ int main(int argc, char* argv[]) {
     params["delta_j"] = delta_j;
     params["P_avg_original"] = P_avg_original;
     params["P_avg"] = P_avg;
+    if (stop) params["performance_weighting"] = weighting;
+    if (equal_weight) params["reference_arrivals"] = mean_arrivals;
     params["accuracy_normalization"] = accuracy_normalization;
 
     ostringstream oss;
     oss << "results/" << model_name << "/" << method;
     if (method != "Random" && method != "RoundRobin" && method != "Li2024-AllDemandsExecuted")
         oss << "-V=" << V;
+    if (equal_weight) oss << "/weighting=served";
+    if (demand_dataset) oss << "/dispatch=analytical";
     if (measured) oss << "/execution=" << execution;
     if (hardware) {
         oss << "/profiles";
@@ -234,8 +245,9 @@ int main(int argc, char* argv[]) {
     oss << "/n_m=" << n_machines << "-max_d=" << max_demands_per_round;
     if (method != "Random" && method != "RoundRobin")
         oss << "/C_avg=" << setprecision(8) << C_avg << "-R_avg=" << setprecision(8) << R_avg;
+    if (parser.args.count("P_avg")) oss << "/P_avg=" << P_avg_original;
     oss << "/id=" << seed;
-    string folder_name = oss.str();
+    string folder_name = parser.get("output_dir", oss.str());
 
     Logger logger(folder_name, logger_enabled);
     logger.save_dict(params, "config.json");
@@ -259,22 +271,26 @@ int main(int argc, char* argv[]) {
 
         uniform_int_distribution<> dist(min_demands_per_round, max_demands_per_round - 1);
         int n_demands = dist(rng_demands);
+        const double performance_count = equal_weight ? mean_arrivals : n_demands;
         cout << "Round " << t + 1 << ": " << n_demands << " demands" << endl;
         
-        vector<Demand> demands;
+        vector<DemandInput> demands;
         vector<int> sizes;
         vector<double> sigma;
-        vector<vector<double>> omega;
         if (demand_dataset) {
-            demands = demand_dataset->sample(n_demands, rng_sizes);
-            sizes = model->get_sizes(demands);
-            sigma = model->get_sigma(demands);
-            omega = model->get_omega(demands);
+            demands = demand_dataset->sample_inputs(n_demands, rng_sizes);
+            sizes.reserve(n_demands);
+            sigma.reserve(n_demands);
+            for (const auto& input : demands) {
+                sizes.push_back(input.size);
+                sigma.push_back(input.input_bytes);
+            }
         } else {
             sizes = model->get_sizes(n_demands, rng_sizes);
             sigma = model->get_sigma(sizes);
-            omega = model->get_omega(sizes);
         }
+        // Only observable input sizes enter the model's analytical cost formula.
+        const auto omega = model->get_omega(sizes);
 
         if (stop) B_k = network->bytes_per_second[t];
         if (method == "Random")
@@ -286,7 +302,7 @@ int main(int argc, char* argv[]) {
             vector<double> eta_k = eta(W_k, epsilon_k, D_k, const_k, Q_k, FLOPS_k);
             tie(x, gamma_k, elapsed_time) = getSTOPSolution(
                 n_machines, n_demands, n_models, V, omega, Z_k, CI_k, PUE_k, e_k, C_avg, W_k, FLOPS_k, 
-                R_avg, Q_k, sigma, B_k, Y, delta_j, P_avg, eta_k, alpha_k, normalization_constant, accuracy_normalization
+                R_avg, Q_k, sigma, B_k, Y, delta_j, P_avg, eta_k, alpha_k, normalization_constant, performance_count, accuracy_normalization
             );
         }
         else if (method.find("Li2024") != string::npos) {
@@ -323,6 +339,7 @@ int main(int argc, char* argv[]) {
         }
         vector<double> energy_j(n_machines), inference_s(n_machines);
         vector<int> throughput(n_models, 0);
+        vector<int> assigned_count(n_demands, 0);
         vector<vector<size_t>> assignments;
         vector<double> score_sums(n_models, 0.0);
         for (int m = 0; m < n_machines; ++m) {
@@ -330,7 +347,9 @@ int main(int argc, char* argv[]) {
                 for (int mod = 0; mod < n_models; ++mod) {
                     int assigned = x[m][d][mod];
                     if (assigned == 0) continue;
-                    const Demand* actual = demand_dataset ? &demands[d] : nullptr;
+                    if ((assigned_count[d] += assigned) > 1)
+                        throw runtime_error("Multiple assignments for a single arrival");
+                    const Demand* actual = single_profile ? &single_profile->at(demands[d].row) : nullptr;
                     if (hardware) {
                         actual = &hardware->outcome(m, demands[d].row);
                         assignments.push_back({demands[d].row, size_t(m), size_t(mod)});
@@ -367,7 +386,7 @@ int main(int argc, char* argv[]) {
         if (stop) {
             Z_k = update_constraint(Z_k, emission_k, C_avg);
             W_k = update_constraint(W_k, response_time_k, R_avg);
-            Y = update_Y_Perc(Y, x_at_delta, n_demands, accuracy_normalization);
+            Y = update_Y_Perc(Y, x_at_delta, performance_count, accuracy_normalization);
         }
         Q_k = update_Q(Q_k, FLOPS_k, workload);
 
