@@ -102,3 +102,27 @@ class EnergyTests(unittest.TestCase):
             self.assertEqual([row["models"][k].pop("energy")["gpu_j"]
                               for k in ("nano", "medium", "large")], [1, 2, 3])
             self.assertEqual(row, json.loads(Path("json_demands/yolo/demands.json").read_text())[0])
+
+    def test_base_only_resume(self):
+        with tempfile.TemporaryDirectory() as temp:
+            args = SimpleNamespace(limit=1, output_dir=Path(temp))
+            settings = dict(local_profile=True, base_only=True, torch="test", transformers="test")
+            def queries(rows, size, local):
+                self.assertTrue(local)
+                self.assertEqual(size, "base")
+                self.assertEqual(list(rows[0]["models"]), ["base"])
+                record = rows[0]["models"]["base"]
+                self.assertEqual(record["model"], "openai/whisper-base.en")
+                self.assertNotIn("predicted_transcript", record)
+                self.assertNotIn("gflops", record)
+                record.update(predicted_transcript="test", gflops=100.)
+                yield 0, lambda: None
+
+            meter = Mock(return_value={"gpu_j": 1})
+            with patch.object(energy, "whisper_queries", queries):
+                energy.replay("whisper", args, settings, meter)
+                energy.replay("whisper", args, settings, meter)
+            meter.assert_called_once()
+            row = json.loads((Path(temp)/"whisper/demands.json").read_text())[0]
+            self.assertEqual(row["models"]["base"]["gflops"], 100.)
+            self.assertEqual(row["models"]["base"]["energy"]["gpu_j"], 1)

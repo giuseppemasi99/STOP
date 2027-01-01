@@ -22,3 +22,9 @@ __pycache__/
 
 !/run_profile.sh
 /json_demands/hardware/*/*/progress.jsonl
+
+!/run_base.sh
+/audio
+/json_demands/base/*/whisper/progress.jsonl
+
+!/run_base_remote.sh

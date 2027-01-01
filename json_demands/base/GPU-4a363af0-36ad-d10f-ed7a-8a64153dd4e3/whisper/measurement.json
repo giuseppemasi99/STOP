@@ -1,0 +1,24 @@
+{
+  "gpu": "NVIDIA GeForce RTX 3080",
+  "uuid": "GPU-4a363af0-36ad-d10f-ed7a-8a64153dd4e3",
+  "idle_seconds": 10,
+  "settle_seconds": 5,
+  "rapl": [
+    "intel-rapl:0/package-0",
+    "intel-rapl:0:0/core"
+  ],
+  "minimum_seconds": 1.0,
+  "minimum_repetitions": 3,
+  "base_only": true,
+  "model": "openai/whisper-base.en",
+  "weights_sha256": "d4dd5542fd6a1d35639e21384238f3bfe6c557c849d392b5905d33ee29e71db5",
+  "local_profile": true,
+  "cpu": "AMD Ryzen Threadripper PRO 5995WX 64-Cores",
+  "driver": "580.196.07",
+  "torch": "2.14.0+cu130",
+  "transformers": "4.53.2",
+  "ultralytics": "8.4.153",
+  "power_limit_mw": 320000,
+  "source_sha256": "84625fcda33330b90902e57705b09cf4f570cec35b6c99ae789a3f589041fed8",
+  "rows": 2703
+}

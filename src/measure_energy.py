@@ -229,7 +229,7 @@ def whisper_queries(rows, size, local=False):
             normalized = whisper.normalize_text(asr.tokenizer, text)
             metrics = whisper.outcome_metrics(record["normalized_reference"], normalized,
                                               config["performance_metric"], wer)
-            if text != record["predicted_transcript"]:
+            if text != record.get("predicted_transcript"):
                 # Different decoding lengths can change the operation count.
                 profiled, _, _, cost = whisper.benchmark_query(
                     asr, {"array": waveform, "sampling_rate": rate}, meta["duration_seconds"], options, "cuda")
@@ -241,6 +241,16 @@ def whisper_queries(rows, size, local=False):
         elif predict() != record["predicted_transcript"]:
             raise RuntimeError(f"Whisper prediction mismatch at {row['demand_id']}")
         yield index, predict
+
+
+def prepare_base(rows):
+    for row in rows:
+        if row["benchmark_config"]["multilingual"]:
+            raise ValueError("Base profiling requires the English reference dataset")
+        tiny = row["models"]["tiny"]
+        row["models"] = {"base": {"model": whisper.get_model_id("base"),
+                                  "normalized_reference": tiny["normalized_reference"],
+                                  "long_form": tiny["long_form"]}}
 
 
 def replay(task, args, settings, meter, calibrate=None):
@@ -259,6 +269,9 @@ def replay(task, args, settings, meter, calibrate=None):
             row["benchmark_config"].update(torch_version=settings["torch"],
                                            transformers_version=settings["transformers"])
     sizes = yolo.MODEL_NAMES.values() if task == "yolo" else whisper.MODEL_SIZES
+    if settings.get("base_only"):
+        prepare_base(rows)
+        sizes = ("base",)
     queries = yolo_queries if task == "yolo" else whisper_queries
     manifest = output.with_name("measurement.json")
     journal = output.with_name("progress.jsonl")
@@ -308,6 +321,7 @@ def replay(task, args, settings, meter, calibrate=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base-only", action="store_true", help="Profile Whisper Base.en separately using portable inputs")
     parser.add_argument("--local-profile", action="store_true",
                         help="Measure local latency and predictions using the portable inputs and weights")
     parser.add_argument("--check", action="store_true", help="Probe sensors only")
@@ -317,6 +331,9 @@ def main():
     parser.add_argument("--seconds", type=float, default=1.0, help="Minimum seconds per burst (at least 3 calls)")
     parser.add_argument("--output-dir", type=Path, default=Path("json_demands/energy"))
     args = parser.parse_args()
+    if args.base_only:
+        args.local_profile = True
+        args.task = "whisper"
     if not all(math.isfinite(x) and x > 0 for x in (args.seconds, args.idle_seconds)) or (args.limit is not None and args.limit <= 0):
         parser.error("Use positive limits and a finite positive duration")
 
@@ -332,6 +349,13 @@ def main():
                     "idle_seconds": args.idle_seconds, "settle_seconds": 5,
                     "rapl": list(zones), "minimum_seconds": args.seconds, "minimum_repetitions": 3}
 
+        if args.base_only:
+            settings["base_only"] = True
+            settings["model"] = whisper.get_model_id("base")
+            with Path("weights/base/model.safetensors").open("rb") as weights:
+                settings["weights_sha256"] = hashlib.file_digest(weights, "sha256").hexdigest()
+            if args.output_dir == Path("json_demands/energy"):
+                args.output_dir = Path("json_demands/base") / settings["uuid"]
         if args.local_profile:
             import platform
             from importlib.metadata import version
