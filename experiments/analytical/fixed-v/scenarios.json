@@ -1,0 +1,22 @@
+[
+  {
+    "model": "Yolo",
+    "regime": "low",
+    "min_arrivals": 10,
+    "max_arrivals": 1000,
+    "C_avg": 0.007550240091938618,
+    "R_avg": 1.1842944526486532,
+    "P_avg": 78.19113502434026,
+    "V": 0.25
+  },
+  {
+    "model": "Whisper",
+    "regime": "low",
+    "min_arrivals": 10,
+    "max_arrivals": 100,
+    "C_avg": 0.01408962124160646,
+    "R_avg": 1.8387964487829518,
+    "P_avg": 94.81580498791793,
+    "V": 4900.0
+  }
+]

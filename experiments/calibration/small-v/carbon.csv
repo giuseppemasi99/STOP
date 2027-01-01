@@ -1,0 +1,225 @@
+weighting,mode,V,country,profile,machines,over_budget,worst_pct
+arrival,gross,1,Austria,2060,8,0,-65.2497738239714
+arrival,gross,1,Austria,3070,28,0,-73.15490199253405
+arrival,gross,1,France,3070,4,0,-89.84499321547335
+arrival,gross,1,France,3080,40,0,-60.72046503701337
+arrival,gross,1,Germany,3070,48,0,-3.1965922222267684
+arrival,gross,1,Italy,2060,20,0,-3.291132343694081
+arrival,gross,1,Italy,3080,20,11,6.929751761284386
+arrival,gross,1,Netherlands,2060,16,0,-15.701790484087564
+arrival,gross,1,Netherlands,3080,20,8,3.4101851406628025
+arrival,gross,1,Spain,2060,40,0,-42.40123996512464
+arrival,gross,1,Spain,3080,4,0,-2.4463219722989926
+arrival,gross,1,United Kingdom,2060,16,0,-11.001523164721217
+arrival,gross,1,United Kingdom,3070,20,0,-42.4648155773921
+arrival,gross,1,United Kingdom,3080,16,4,1.7318090638766437
+arrival,gross,5,Austria,2060,8,0,-65.2497738239714
+arrival,gross,5,Austria,3070,28,0,-72.96216940318936
+arrival,gross,5,France,3070,4,0,-89.878419269251
+arrival,gross,5,France,3080,40,0,-60.72046503701337
+arrival,gross,5,Germany,3070,48,0,-3.8663430390274645
+arrival,gross,5,Italy,2060,20,0,-3.029697430788869
+arrival,gross,5,Italy,3080,20,8,6.929751761284386
+arrival,gross,5,Netherlands,2060,16,0,-16.81055137331573
+arrival,gross,5,Netherlands,3080,20,8,3.4101851406628025
+arrival,gross,5,Spain,2060,40,0,-42.40123996512464
+arrival,gross,5,Spain,3080,4,0,-2.4463219722989926
+arrival,gross,5,United Kingdom,2060,16,0,-11.774340296739394
+arrival,gross,5,United Kingdom,3070,20,0,-42.14087558392481
+arrival,gross,5,United Kingdom,3080,16,6,3.349161945397139
+arrival,gross,10,Austria,2060,8,0,-65.2571361188935
+arrival,gross,10,Austria,3070,28,0,-73.178390144739
+arrival,gross,10,France,3070,4,0,-90.1922239284508
+arrival,gross,10,France,3080,40,0,-60.807162773105475
+arrival,gross,10,Germany,3070,48,0,-3.8663430390274645
+arrival,gross,10,Italy,2060,20,0,-3.029697430788869
+arrival,gross,10,Italy,3080,20,12,7.428253925911843
+arrival,gross,10,Netherlands,2060,16,0,-16.491611236748284
+arrival,gross,10,Netherlands,3080,20,11,3.4101851406628025
+arrival,gross,10,Spain,2060,40,0,-43.51385515796509
+arrival,gross,10,Spain,3080,4,0,-4.992937581407475
+arrival,gross,10,United Kingdom,2060,16,0,-8.452311401445634
+arrival,gross,10,United Kingdom,3070,20,0,-40.22275741418556
+arrival,gross,10,United Kingdom,3080,16,5,3.06111365352264
+arrival,gross,25,Austria,2060,8,0,-64.43876532597915
+arrival,gross,25,Austria,3070,28,0,-73.04562909599602
+arrival,gross,25,France,3070,4,0,-89.93879140698787
+arrival,gross,25,France,3080,40,0,-60.67248497237154
+arrival,gross,25,Germany,3070,48,0,-3.292544656382612
+arrival,gross,25,Italy,2060,20,0,-0.564119173869404
+arrival,gross,25,Italy,3080,20,9,7.8616868827924735
+arrival,gross,25,Netherlands,2060,16,0,-15.832027457150321
+arrival,gross,25,Netherlands,3080,20,13,4.400547756996165
+arrival,gross,25,Spain,2060,40,0,-43.090505678954585
+arrival,gross,25,Spain,3080,4,0,-5.256571382971076
+arrival,gross,25,United Kingdom,2060,16,0,-8.452311401445634
+arrival,gross,25,United Kingdom,3070,20,0,-41.3367878069843
+arrival,gross,25,United Kingdom,3080,16,4,3.5020227195066367
+arrival,incremental,1,Austria,2060,8,0,-80.9624059961911
+arrival,incremental,1,Austria,3070,28,0,-83.14542547589441
+arrival,incremental,1,France,3070,4,0,-93.83865596706369
+arrival,incremental,1,France,3080,40,0,-79.48240622646043
+arrival,incremental,1,Germany,3070,48,0,-34.72913325399446
+arrival,incremental,1,Italy,2060,20,0,-43.19770382588478
+arrival,incremental,1,Italy,3080,20,0,-0.7467835165769765
+arrival,incremental,1,Netherlands,2060,16,0,-55.308530756405226
+arrival,incremental,1,Netherlands,3080,20,0,-2.553987329734697
+arrival,incremental,1,Spain,2060,40,0,-69.38863119230238
+arrival,incremental,1,Spain,3080,4,0,-33.61973839652812
+arrival,incremental,1,United Kingdom,2060,16,0,-53.62420433553405
+arrival,incremental,1,United Kingdom,3070,20,0,-62.781699090091394
+arrival,incremental,1,United Kingdom,3080,16,0,-4.051920620092675
+arrival,incremental,5,Austria,2060,8,0,-81.99045670316963
+arrival,incremental,5,Austria,3070,28,0,-83.15791243522617
+arrival,incremental,5,France,3070,4,0,-93.83865596706369
+arrival,incremental,5,France,3080,40,0,-79.48240622646043
+arrival,incremental,5,Germany,3070,48,0,-34.41840066737435
+arrival,incremental,5,Italy,2060,20,0,-43.19770382588478
+arrival,incremental,5,Italy,3080,20,1,0.2573475981262119
+arrival,incremental,5,Netherlands,2060,16,0,-55.162993844343355
+arrival,incremental,5,Netherlands,3080,20,0,-2.553987329734697
+arrival,incremental,5,Spain,2060,40,0,-69.48529007168813
+arrival,incremental,5,Spain,3080,4,0,-34.51837306418341
+arrival,incremental,5,United Kingdom,2060,16,0,-52.465249356425204
+arrival,incremental,5,United Kingdom,3070,20,0,-62.781699090091394
+arrival,incremental,5,United Kingdom,3080,16,0,-4.051920620092675
+arrival,incremental,10,Austria,2060,8,0,-81.65068724173145
+arrival,incremental,10,Austria,3070,28,0,-83.17569057619421
+arrival,incremental,10,France,3070,4,0,-93.92676485659398
+arrival,incremental,10,France,3080,40,0,-79.48240622646043
+arrival,incremental,10,Germany,3070,48,0,-34.41840066737435
+arrival,incremental,10,Italy,2060,20,0,-42.89307554451447
+arrival,incremental,10,Italy,3080,20,0,-1.0628265531394399
+arrival,incremental,10,Netherlands,2060,16,0,-54.9798703020719
+arrival,incremental,10,Netherlands,3080,20,0,-2.5932077728736846
+arrival,incremental,10,Spain,2060,40,0,-70.22412941336187
+arrival,incremental,10,Spain,3080,4,0,-34.51837306418341
+arrival,incremental,10,United Kingdom,2060,16,0,-51.76212299210567
+arrival,incremental,10,United Kingdom,3070,20,0,-63.66200208220025
+arrival,incremental,10,United Kingdom,3080,16,0,-3.349221334850616
+arrival,incremental,25,Austria,2060,8,0,-81.10166709328733
+arrival,incremental,25,Austria,3070,28,0,-82.73531691354083
+arrival,incremental,25,France,3070,4,0,-93.97446965170543
+arrival,incremental,25,France,3080,40,0,-79.86759018246097
+arrival,incremental,25,Germany,3070,48,0,-34.683945639849156
+arrival,incremental,25,Italy,2060,20,0,-42.61373722746925
+arrival,incremental,25,Italy,3080,20,0,-0.371448496639315
+arrival,incremental,25,Netherlands,2060,16,0,-54.32321563510369
+arrival,incremental,25,Netherlands,3080,20,0,-1.2380026235707553
+arrival,incremental,25,Spain,2060,40,0,-69.18634687083427
+arrival,incremental,25,Spain,3080,4,0,-31.010269792749156
+arrival,incremental,25,United Kingdom,2060,16,0,-51.761663452107044
+arrival,incremental,25,United Kingdom,3070,20,0,-63.32027604920418
+arrival,incremental,25,United Kingdom,3080,16,0,-1.8092241807779241
+served,gross,1,Austria,2060,8,0,-65.15856131840009
+served,gross,1,Austria,3070,28,0,-73.37215570658675
+served,gross,1,France,3070,4,0,-89.84499321547335
+served,gross,1,France,3080,40,0,-60.411196314297854
+served,gross,1,Germany,3070,48,0,-2.4059751533273
+served,gross,1,Italy,2060,20,0,-2.4526675043457624
+served,gross,1,Italy,3080,20,9,6.929751761284386
+served,gross,1,Netherlands,2060,16,0,-15.181645468731675
+served,gross,1,Netherlands,3080,20,9,3.4101851406628025
+served,gross,1,Spain,2060,40,0,-42.21089045162354
+served,gross,1,Spain,3080,4,0,-2.3745416603834446
+served,gross,1,United Kingdom,2060,16,0,-8.612153022731928
+served,gross,1,United Kingdom,3070,20,0,-41.998612624221906
+served,gross,1,United Kingdom,3080,16,3,1.0559899134159112
+served,gross,5,Austria,2060,8,0,-65.02290027650315
+served,gross,5,Austria,3070,28,0,-73.4556354094328
+served,gross,5,France,3070,4,0,-89.87226167320944
+served,gross,5,France,3080,40,0,-60.411196314297854
+served,gross,5,Germany,3070,48,0,-3.6622290937205704
+served,gross,5,Italy,2060,20,0,-2.301818138822731
+served,gross,5,Italy,3080,20,8,6.771498797602549
+served,gross,5,Netherlands,2060,16,0,-15.549252062825358
+served,gross,5,Netherlands,3080,20,8,2.8299042768650695
+served,gross,5,Spain,2060,40,0,-42.21089045162354
+served,gross,5,Spain,3080,4,0,-2.3745416603834446
+served,gross,5,United Kingdom,2060,16,0,-8.612153022731928
+served,gross,5,United Kingdom,3070,20,0,-41.998612624221906
+served,gross,5,United Kingdom,3080,16,5,1.1619254910649746
+served,gross,10,Austria,2060,8,0,-65.03072659910151
+served,gross,10,Austria,3070,28,0,-73.08463442550386
+served,gross,10,France,3070,4,0,-89.87226167320944
+served,gross,10,France,3080,40,0,-60.411196314297854
+served,gross,10,Germany,3070,48,0,-3.8663430390274645
+served,gross,10,Italy,2060,20,0,-1.1700865645973502
+served,gross,10,Italy,3080,20,12,6.954194376403433
+served,gross,10,Netherlands,2060,16,0,-15.549252062825358
+served,gross,10,Netherlands,3080,20,11,4.132752866520506
+served,gross,10,Spain,2060,40,0,-44.095559831732764
+served,gross,10,Spain,3080,4,0,-3.2241322728256083
+served,gross,10,United Kingdom,2060,16,0,-10.363101159735777
+served,gross,10,United Kingdom,3070,20,0,-41.767274383934684
+served,gross,10,United Kingdom,3080,16,6,1.657655026547622
+served,gross,25,Austria,2060,8,0,-64.61604752033719
+served,gross,25,Austria,3070,28,0,-73.04729212432268
+served,gross,25,France,3070,4,0,-90.05643317452991
+served,gross,25,France,3080,40,0,-60.71186903678102
+served,gross,25,Germany,3070,48,0,-3.4624387379418975
+served,gross,25,Italy,2060,20,0,-0.36096530103822966
+served,gross,25,Italy,3080,20,14,4.978289948112846
+served,gross,25,Netherlands,2060,16,0,-14.315586472067299
+served,gross,25,Netherlands,3080,20,12,5.210943052717032
+served,gross,25,Spain,2060,40,0,-41.686570790099076
+served,gross,25,Spain,3080,4,0,-3.989535020835022
+served,gross,25,United Kingdom,2060,16,0,-9.163829561032022
+served,gross,25,United Kingdom,3070,20,0,-41.998612624221906
+served,gross,25,United Kingdom,3080,16,8,1.9469742071182017
+served,incremental,1,Austria,2060,8,0,-81.4803133360784
+served,incremental,1,Austria,3070,28,0,-83.26074173456963
+served,incremental,1,France,3070,4,0,-93.71760425387716
+served,incremental,1,France,3080,40,0,-79.6686939020576
+served,incremental,1,Germany,3070,48,0,-34.33357906509733
+served,incremental,1,Italy,2060,20,0,-43.44437669065222
+served,incremental,1,Italy,3080,20,0,-0.4050310343710173
+served,incremental,1,Netherlands,2060,16,0,-55.308264738080645
+served,incremental,1,Netherlands,3080,20,1,0.7231616203906999
+served,incremental,1,Spain,2060,40,0,-69.48933052728312
+served,incremental,1,Spain,3080,4,0,-32.048097423522336
+served,incremental,1,United Kingdom,2060,16,0,-52.90076385072076
+served,incremental,1,United Kingdom,3070,20,0,-63.14894056770982
+served,incremental,1,United Kingdom,3080,16,0,-3.8266568419501823
+served,incremental,5,Austria,2060,8,0,-81.1590789637847
+served,incremental,5,Austria,3070,28,0,-83.31493970074943
+served,incremental,5,France,3070,4,0,-93.71760425387716
+served,incremental,5,France,3080,40,0,-79.6569852685981
+served,incremental,5,Germany,3070,48,0,-35.301043243719185
+served,incremental,5,Italy,2060,20,0,-42.99240979910114
+served,incremental,5,Italy,3080,20,0,-0.4633726722464093
+served,incremental,5,Netherlands,2060,16,0,-54.572102713514184
+served,incremental,5,Netherlands,3080,20,0,-1.453400148909556
+served,incremental,5,Spain,2060,40,0,-69.48933052728312
+served,incremental,5,Spain,3080,4,0,-32.21905215392628
+served,incremental,5,United Kingdom,2060,16,0,-52.90076385072076
+served,incremental,5,United Kingdom,3070,20,0,-63.20704642604085
+served,incremental,5,United Kingdom,3080,16,0,-3.3266707971511766
+served,incremental,10,Austria,2060,8,0,-81.47000242775836
+served,incremental,10,Austria,3070,28,0,-83.2722881718187
+served,incremental,10,France,3070,4,0,-93.72749800727411
+served,incremental,10,France,3080,40,0,-79.62021638154397
+served,incremental,10,Germany,3070,48,0,-35.29799702393177
+served,incremental,10,Italy,2060,20,0,-42.99240979910114
+served,incremental,10,Italy,3080,20,3,0.5995446670248539
+served,incremental,10,Netherlands,2060,16,0,-54.58934098268943
+served,incremental,10,Netherlands,3080,20,0,-1.453400148909556
+served,incremental,10,Spain,2060,40,0,-70.2861650146164
+served,incremental,10,Spain,3080,4,0,-31.463877824722953
+served,incremental,10,United Kingdom,2060,16,0,-51.82306333608062
+served,incremental,10,United Kingdom,3070,20,0,-63.141557276105885
+served,incremental,10,United Kingdom,3080,16,0,-3.0648230437020696
+served,incremental,25,Austria,2060,8,0,-81.26617987143591
+served,incremental,25,Austria,3070,28,0,-82.97629229529029
+served,incremental,25,France,3070,4,0,-93.58739276330589
+served,incremental,25,France,3080,40,0,-79.57968565492702
+served,incremental,25,Germany,3070,48,0,-35.02538128278967
+served,incremental,25,Italy,2060,20,0,-43.169858516905535
+served,incremental,25,Italy,3080,20,2,0.13990210465864017
+served,incremental,25,Netherlands,2060,16,0,-55.15355429193654
+served,incremental,25,Netherlands,3080,20,0,-2.7210024620279216
+served,incremental,25,Spain,2060,40,0,-69.34586244984007
+served,incremental,25,Spain,3080,4,0,-31.72743222781882
+served,incremental,25,United Kingdom,2060,16,0,-52.10895803249355
+served,incremental,25,United Kingdom,3070,20,0,-63.34498787489795
+served,incremental,25,United Kingdom,3080,16,0,-3.0608529295747977
